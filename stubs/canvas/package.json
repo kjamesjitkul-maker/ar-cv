@@ -1,0 +1,8 @@
+{
+  "name": "canvas",
+  "version": "0.0.0-stub",
+  "private": true,
+  "description": "Empty stand-in for node-canvas. mind-ar lists canvas@2 for its Node.js tools, which the browser build never uses, and canvas@2 cannot install on Node 24.",
+  "main": "index.js",
+  "license": "MIT"
+}

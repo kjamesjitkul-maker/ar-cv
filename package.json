@@ -1,0 +1,27 @@
+{
+  "name": "ar-cv",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A printed CV that opens an AR mind map in the phone browser.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "mind-ar": "1.2.5",
+    "three": "0.161.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.161.2",
+    "canvas": "file:stubs/canvas",
+    "typescript": "7.0.2",
+    "vite": "8.4.3"
+  },
+  "overrides": {
+    "canvas": "$canvas",
+    "@vitejs/plugin-basic-ssl": "2.3.0"
+  }
+}
