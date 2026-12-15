@@ -6,16 +6,16 @@ import * as THREE from 'three';
 import type { MapCategory } from '../stage/map-contract';
 import { BUBBLE, CENTRE, GLASS, TEXTURE, TINT } from './config';
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 type Rgba = readonly [number, number, number, number];
-type Shape = (g: CanvasRenderingContext2D) => void;
+export type Shape = (g: CanvasRenderingContext2D) => void;
 
-const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const TAU = Math.PI * 2;
-const WHITE: Rgb = [255, 255, 255];
+export const WHITE: Rgb = [255, 255, 255];
 
 /** Map units to canvas pixels. */
-const px = (units: number): number => units * TEXTURE.pxPerUnit;
+export const px = (units: number): number => units * TEXTURE.pxPerUnit;
 
 /** A shape drawn on a canvas and shown by a sprite. Sizes in map units, at scale 1. */
 export interface GlassArt {
@@ -218,7 +218,7 @@ export function freeArt(art: GlassArt): void {
 
 // --- drawing helpers ---
 
-function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -227,21 +227,21 @@ function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRe
   return [canvas, context];
 }
 
-function textureOf(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+export function textureOf(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
-const rgba = (c: Rgb, a: number): string => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+export const rgba = (c: Rgb, a: number): string => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
-const mix = (a: Rgb, b: Rgb | null, amount: number): Rgb =>
+export const mix = (a: Rgb, b: Rgb | null, amount: number): Rgb =>
   b ? [a[0] + (b[0] - a[0]) * amount, a[1] + (b[1] - a[1]) * amount, a[2] + (b[2] - a[2]) * amount] : a;
 
 const fillColour = (base: Rgba, tint: Rgb | null): string =>
   rgba(mix([base[0], base[1], base[2]], tint, GLASS.tint), base[3]);
 
-function capsulePath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+export function capsulePath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
   const r = h / 2;
   g.beginPath();
   g.moveTo(x + r, y);
@@ -252,13 +252,13 @@ function capsulePath(g: CanvasRenderingContext2D, x: number, y: number, w: numbe
   g.closePath();
 }
 
-function circlePath(g: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+export function circlePath(g: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
   g.beginPath();
   g.arc(cx, cy, r, 0, TAU);
 }
 
 /** The soft shadow under a glass shape. It is cast by a copy drawn off the canvas, so only the shadow lands here. */
-function drawShadow(g: CanvasRenderingContext2D, shape: Shape): void {
+export function drawShadow(g: CanvasRenderingContext2D, shape: Shape): void {
   const away = g.canvas.width * 2 + 100;
   g.save();
   g.shadowColor = `rgba(0,0,0,${GLASS.shadowAlpha})`;
@@ -273,7 +273,7 @@ function drawShadow(g: CanvasRenderingContext2D, shape: Shape): void {
 }
 
 /** The glass: dark see-through fill with a faint tint, a sheen across the top-left and a bright edge. */
-function drawGlass(
+export function drawGlass(
   g: CanvasRenderingContext2D,
   shape: Shape,
   box: { x: number; y: number; w: number; h: number },
@@ -316,7 +316,7 @@ function drawGlass(
 }
 
 /** A short bright highlight on the top-left of a rounded end: where light catches the glass. */
-function drawGlint(g: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+export function drawGlint(g: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
   const width = px(GLASS.edgeWidth) * 1.4;
   g.save();
   g.beginPath();
@@ -432,7 +432,7 @@ function drawAvatar(g: CanvasRenderingContext2D, cx: number, cy: number, r: numb
 }
 
 /** Draws an image to fill a box, cropping the overflow (like CSS object-fit: cover). */
-function drawCover(g: CanvasRenderingContext2D, image: CanvasImageSource, x: number, y: number, w: number, h: number): void {
+export function drawCover(g: CanvasRenderingContext2D, image: CanvasImageSource, x: number, y: number, w: number, h: number): void {
   const source = image as HTMLImageElement;
   const iw = source.naturalWidth || (source.width as number) || w;
   const ih = source.naturalHeight || (source.height as number) || h;
@@ -443,7 +443,7 @@ function drawCover(g: CanvasRenderingContext2D, image: CanvasImageSource, x: num
 }
 
 /** Simple line icons for the five categories, drawn in a box from -1 to 1 scaled by `size`. */
-function drawIcon(g: CanvasRenderingContext2D, category: MapCategory, cx: number, cy: number, size: number, colour: string): void {
+export function drawIcon(g: CanvasRenderingContext2D, category: MapCategory, cx: number, cy: number, size: number, colour: string): void {
   g.save();
   g.translate(cx, cy);
   g.scale(size, size);
@@ -523,7 +523,7 @@ function drawIcon(g: CanvasRenderingContext2D, category: MapCategory, cx: number
   g.restore();
 }
 
-function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   g.moveTo(x + r, y);
   g.arcTo(x + w, y, x + w, y + h, r);
   g.arcTo(x + w, y + h, x, y + h, r);
@@ -544,7 +544,7 @@ function sparklePath(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
 
 // --- text ---
 
-interface FittedText {
+export interface FittedText {
   lines: string[];
   font: string;
   /** Widest line, in canvas pixels. */
@@ -560,7 +560,7 @@ const fontOf = (weight: number, size: number): string => `${weight} ${size.toFix
  * Fits a label in `maxWidth`: on one line if it fits, else on two balanced lines, else a little
  * smaller, down to `minSize`, and at last cut with an ellipsis. Sizes in canvas pixels.
  */
-function fitText(
+export function fitText(
   g: CanvasRenderingContext2D,
   label: string,
   weight: number,
@@ -610,7 +610,7 @@ function ellipsize(g: CanvasRenderingContext2D, line: string, maxWidth: number):
 }
 
 /** Draws fitted text, its lines centred as a block on y (optically, on the capital height). */
-function drawText(g: CanvasRenderingContext2D, text: FittedText, x: number, y: number, align: CanvasTextAlign): void {
+export function drawText(g: CanvasRenderingContext2D, text: FittedText, x: number, y: number, align: CanvasTextAlign): void {
   g.save();
   g.font = text.font;
   g.textAlign = align;

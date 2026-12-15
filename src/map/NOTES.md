@@ -7,12 +7,17 @@ Placeholder content only. three.js 0.161.0 with no add-ons and no asset files: e
 
 | File | What it does |
 | --- | --- |
-| `index.ts` | `createMap()` and the `GlassMap` class. Builds the sprites and meshes; each frame runs the fades, the grow-in, idle motion, focus, hover and the depth cue, and keeps everything inside the allowed space; answers `pick()`; compiles the shaders early; frees everything in `dispose()`. |
-| `config.ts` | Every number worth tuning, grouped by topic. Start here. |
+| `index.ts` | `createMap()`: reads `?map=` from the address and loads that concept, the crown by default (see Concepts). |
+| `concepts/crown.ts` | The crown, the Decided design: the `GlassMap` class. Builds the sprites and meshes; each frame runs the fades, the grow-in, idle motion, focus, hover and the depth cue, and keeps everything inside the allowed space; answers `pick()`; compiles the shaders early; frees everything in `dispose()`. |
+| `core.ts` | `ConceptMap`: the same jobs for the six other concepts, which only add their look. |
+| `concepts/*.ts` | One file per concept (brain, synapse, hologram, tree, galaxy, orbits), its numbers at the top; `shared.ts` holds their helpers. |
+| `fx.ts` | For the concepts: ribbons (lines turned to the camera, or flat on the paper), sparks (soft points), the shader parts for clouds of dots, and a soft glow sprite. |
+| `tags.ts` | Item art for the concepts: a marker (neuron, cell body, star, planet, bud) with a small glass label under it, or a hologram card. |
+| `config.ts` | Every number worth tuning for the crown and the shared parts, grouped by topic. Start here. |
 | `glass.ts` | Draws the glass onto canvases once, at load: the bubble pills (tinted glass, an icon or the thumbnail, the label fitted to two lines), the photo with its ring and name label, and the soft blob and ring used on the paper. Loads the photo and thumbnails. |
-| `layout.ts` | The fixed bubble positions (the crown, below). |
-| `threads.ts` | The lines and the stem: thin ribbons turned towards the camera, all in one mesh. |
-| `ground.ts` | The shadows and the glow on the paper: soft quads, all in one mesh. |
+| `layout.ts` | The crown's fixed bubble positions (below). |
+| `threads.ts` | The crown's lines and stem: thin ribbons turned towards the camera, all in one mesh. |
+| `ground.ts` | The crown's shadows and the glow on the paper: soft quads, all in one mesh. |
 | `motion.ts` | Easing curves and a damped spring. |
 
 ## Main constants (`config.ts`)
@@ -88,6 +93,38 @@ each. Textures are uploaded and shaders compiled while the map is still hidden (
 reader looks for the sheet), so the first frame of the grow-in does not stall. `update()` allocates
 nothing. The no-camera view waits up to 400 ms for the photo and thumbnails; AR does not wait.
 
+## Concepts (`?map=<id>`)
+
+James saw the crown and asked for several clearly different looks to choose from (2026-12-15). Add
+`map=<id>` to the address: `?preview&map=brain` for the no-camera view, `?map=brain` in AR. Without it,
+or with an unknown id, the crown shows. The six are rough working versions, about the same effort each:
+the look and feel, not the polish. They share `core.ts`, so taps, the label glass, fades, focus, hover,
+reduced motion and the allowed space behave as in the crown; each concept file only adds its look.
+
+| id | The idea | Decided look items it changes |
+| --- | --- | --- |
+| `crown` | The Decided design: glass bubbles in a crown round the photo, thin white lines. | None. |
+| `brain` | A see-through brain of about 4,200 small glowing dots, two halves with folds and a cerebellum, floating over the QR code with the photo in its middle. The items are brighter neurons round its widest part, joined to the photo by thin lines with pulses of light; in the grow-in the dots rise from the paper and gather. | Bubble shape (a glowing neuron with a small glass label), layout (on the brain's surface), lines (coloured, with pulses), glass (only the labels). |
+| `synapse` | No outline: each category is a cluster of glowing neuron bodies, like a region of the brain. Curved fibres run from the photo to a branching point per cluster, on to each item, and between the items of a category; pulses of light keep travelling along them. | Bubble shape (a cell body with dendrites and a small label), layout (five clusters), lines (curved, branching, coloured, with pulses), glass (only the labels). |
+| `hologram` | A faint cyan beam rises from the QR code like a projector's. Inside it one thin glowing ring per category floats at its own height and carries its items as small see-through cards. Scanlines, a band of light rising and a slight flicker. The photo sits at the top. | Bubble shape (cards), layout (rings in the beam), lines (rings instead of lines), glass (cyan hologram cards), photo (at the top, 80 % size). |
+| `tree` | A trunk of light grows out of the QR code and splits into five branches, one per category; the items open like buds at the twig tips. Thin roots spread over the paper towards the printed dots, and light runs up the trunk to the buds. The photo sits at the fork. | Bubble shape (a bud with a small label), layout (branch tips), lines (trunk, branches and roots), photo (at the fork, on the trunk). |
+| `galaxy` | The items are stars in a slowly turning spiral disc of about 3,700 specks, leaning towards the reader. The photo is the bright core, each category one arm. Tapping a star draws its category's constellation; tapping the photo draws them all. | Bubble shape (a star with a small label), layout (spiral arms), lines (none until a tap: constellations), glass (only the labels). |
+| `orbits` | The photo is a sun. Each category is a tilted orbit ring, and its items move along it like planets, the inner ones faster, each with a bright trail. A tap stops them all and brings the tapped one forward. | Bubble shape (a planet with a small label), layout (five tilted orbits), lines (orbit rings instead of lines), idle motion (orbiting instead of the spin). |
+
+All six also change the grow-in (each has its own, 1.4 to 1.7 s instead of 0.66 s) and use colour per
+category for lines and markers where the crown uses white. Unchanged in all: the interface, the
+allowed space, the photo opening "About me", taps (spheres at least 44 px across, the art first),
+the label text size (as in the crown's bubbles), the lost and found fades, focus, hover, reduced motion
+(no grow-in; nothing turns, pulses or flickers) and the budget.
+
+**Known limits, for after James picks one.**
+- From the reader's side, items passing in front of the photo can cover its name label, as in the
+  crown. The crown's layout was scored to keep this rare; the chosen concept needs the same.
+- Glows and dots show less over the white paper than over the desk. They use normal blending so that
+  they show there at all (additive light vanishes on white).
+- The hologram's cards dim to 82 % for a moment now and then (its flicker). Off with reduced motion.
+- Real thumbnails sit inside the markers; only the icons and placeholders have been seen so far.
+
 ## Measured
 
 - **Draw calls:** the map uses 15 at rest with 12 nodes (13 sprites, the lines, the shadows) and 16
@@ -104,6 +141,22 @@ nothing. The no-camera view waits up to 400 ms for the photo and thumbnails; AR 
   0.773, lowest bubble edge 0.16). Every tap at a bubble's centre, and 21 px out from it in eight
   directions, found the right item (3,215 and 25,720 taps in the 12-node run). No tap hit while the
   map was fading out. A quick lost-and-found never jumps more than 0.09 in opacity per frame.
+- **Concepts** (the same kind of automated check, 200 random poses each, then focus, browsing, the
+  photo's card, hover, a lost and found and reduced motion). Nothing left the allowed space (worst
+  item edge: radius 0.589, top 0.79, lowest item edge 0.16; lines, dots and glows inside too). Every tap
+  at an item's centre, and 21 px out in eight directions, found an item; no tap hit while fading; no
+  new shader programs once shown; every geometry and texture freed. `update()` takes 0.003 to 0.06 ms.
+
+  | id | Draw calls, whole page (no-camera view) | Taps at an item's centre that hit an item in front of it |
+  | --- | --- | --- |
+  | `brain` | 18 (16 in AR with the simulated camera) | 15 % |
+  | `synapse` | 17 | 15 % |
+  | `hologram` | 18 | 22 % |
+  | `tree` | 17 | 14 % |
+  | `galaxy` | 18 | 10 % |
+  | `orbits` | 17 | 23 % |
+
+  The last column is a rough measure of how often items cover each other over all those views.
 - **In the app:** in both views, tapping bubbles and the photo, browsing from card to card, closing,
   hover and dragging. In AR, losing and finding the sheet with a card open. A photo and thumbnails
   (with one broken link) drawn into the glass. Opening and closing the no-camera view 22 times: no
@@ -123,12 +176,12 @@ nothing. The no-camera view waits up to 400 ms for the photo and thumbnails; AR 
 4. **Label size.** On an iPhone, labels are about 11 points high at 40 cm (more on the front bubbles)
    and about 7 at 60 cm. Bigger labels need bigger pills, and 12 of them only just fit in radius 0.6.
    Worth checking on the phone.
-5. **The no-camera view turns with the map (app).** That view's camera orbits once in 100 s in the
-   same direction as the map's spin (90 s), so the two nearly cancel: the bubbles hardly move against
-   the view while the sheet turns under them. The placeholder spun the other way. I kept this
-   direction because in AR it puts the CV in reading order, left to right, with the next bubble
-   coming in from the right. Suggested fix in `src/fallback/viewer.ts`: switch `autoRotate` off
-   (the map already turns), or set `autoRotateSpeed` to -0.6.
+5. **The no-camera view turns with the map (app). Done.** That view's camera orbited once in 100 s in
+   the same direction as the map's spin, so the two nearly cancelled. With James's go,
+   `src/fallback/viewer.ts` now sets `autoRotateSpeed` to 0 (setting `autoRotate` to false alone would
+   switch back on after a drag), so the maps turn by themselves.
+
+Questions 1 to 4 wait until James has picked a concept.
 
 ## Interface
 

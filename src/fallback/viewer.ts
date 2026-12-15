@@ -98,7 +98,7 @@ export class PreviewViewer {
     this.controls.minPolarAngle = 0.12 * Math.PI;
     this.controls.maxPolarAngle = 0.46 * Math.PI; // never under the paper
     this.controls.autoRotate = !reducedMotion;
-    this.controls.autoRotateSpeed = 0.6;
+    this.controls.autoRotateSpeed = 0; // the map turns itself; turning the view too cancelled that out
     this.controls.addEventListener('start', this.handleDragStart);
     this.controls.addEventListener('end', this.handleDragEnd);
 
