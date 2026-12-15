@@ -102,18 +102,25 @@ export function makeBubbleArt(label: string, category: MapCategory): BubbleArt {
 
 // --- the photo ---
 
-/** The round photo (or a neutral silhouette) in a thin glass ring, with the name label under it. */
-export function makePhotoArt(label: string): PhotoArt {
+/**
+ * The round photo (or a neutral silhouette) in a thin glass ring, with the name label under it.
+ * pairLabel: another label the same photo is shown with at times (made with its own call); the
+ * canvas then fits both, so the two arts line up exactly and can be swapped.
+ */
+export function makePhotoArt(label: string, pairLabel?: string): PhotoArt {
   const [canvas, g] = makeCanvas(8, 8);
   const pad = px(TEXTURE.pad);
   const inner = px(CENTRE.photo / 2);
   const outer = inner + px(CENTRE.ring);
   const gap = px(CENTRE.labelGap);
   const labelPad = px(CENTRE.labelPad);
-  const text = fitText(g, label, 700, px(CENTRE.labelFont), px(CENTRE.labelFont * 0.8), px(CENTRE.labelMaxWidth), 1);
+  const fit = (text: string): FittedText =>
+    fitText(g, text, 700, px(CENTRE.labelFont), px(CENTRE.labelFont * 0.8), px(CENTRE.labelMaxWidth), 1);
+  const text = fit(label);
   const labelH = px(CENTRE.labelHeight);
-  const labelW = Math.max(labelH * 1.6, text.width + labelPad * 2);
-  const glassW = Math.max(outer * 2, labelW);
+  const pillWidth = (fitted: FittedText): number => Math.max(labelH * 1.6, fitted.width + labelPad * 2);
+  const labelW = pillWidth(text);
+  const glassW = Math.max(outer * 2, labelW, pairLabel === undefined ? 0 : pillWidth(fit(pairLabel)));
   canvas.width = Math.ceil(glassW + pad * 2);
   canvas.height = Math.ceil(outer * 2 + gap + labelH + pad * 2);
   const cx = canvas.width / 2;

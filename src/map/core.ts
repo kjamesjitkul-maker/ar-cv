@@ -2,18 +2,30 @@
 // lost-and-found fades, the grow-in clock, focus, hover, the depth cue, keeping everything inside
 // the allowed space, tapping, the early shader compile and dispose(). A concept (concepts/*.ts)
 // only adds its look: how the items are drawn, where they sit, and what is drawn around them.
+// A concept that shows the CV's parts (MapContent.parts) also gets a sprite per part, handles the
+// taps on them (tap()) and may give the photo a second label for the way back.
 
 import * as THREE from 'three';
-import { CENTRE_ID, type MapContext, type MapFrame, type MapModule, type MapNodeContent } from '../stage/map-contract';
+import {
+  CENTRE_ID,
+  type MapContext,
+  type MapFrame,
+  type MapModule,
+  type MapNodeContent,
+  type MapPart,
+} from '../stage/map-contract';
 import { CENTRE, DEPTH, FOCUS, HIT, HOVER, MOTION, PREVIEW_IMAGE_WAIT_MS, SPACE } from './config';
-import { freeArt, loadImage, makePhotoArt, type GlassArt } from './glass';
+import { freeArt, loadImage, makePhotoArt, type GlassArt, type PhotoArt } from './glass';
 import { Spring, clamp01, easeInOutSine, lerp, smoothstep } from './motion';
 
 export interface Item {
   readonly id: string;
-  /** CV order; -1 for the centre. */
+  /** The photo, a node (an item of the CV) or one of the CV's parts. */
+  readonly kind: 'centre' | 'node' | 'part';
+  /** CV order among its kind (map.nodes[index], map.parts[index]); -1 for the centre. */
   readonly index: number;
   readonly node: MapNodeContent | null;
+  readonly part: MapPart | null;
   readonly art: GlassArt;
   readonly sprite: THREE.Sprite;
   readonly material: THREE.SpriteMaterial;
@@ -61,6 +73,12 @@ export interface Concept {
   readonly depth?: number;
   /** Art for one item. */
   nodeArt(node: MapNodeContent, index: number, count: number): GlassArt;
+  /** Optional: art for one of the CV's parts. Only a concept with it shows parts. */
+  partArt?(part: MapPart, index: number, count: number): GlassArt;
+  /** Optional: a second label for the photo (the way back out of a part), shown with map.showBack(). */
+  readonly backLabel?: string;
+  /** Optional: a tap the concept handles itself (MapModule.tap). */
+  tap?(map: ConceptMap, id: string): boolean;
   /** Once, after the items exist: build the decoration and add it to map.stage. */
   build(map: ConceptMap): void;
   /** Each frame, before the items are placed: set every item's home, appear, grow and glow. */
@@ -77,6 +95,8 @@ export class ConceptMap implements MapModule {
   readonly items: Item[] = [];
   readonly centre: Item;
   readonly nodes: Item[] = [];
+  /** The CV's parts, when the content has them and the concept shows them. */
+  readonly parts: Item[] = [];
   readonly renderer: THREE.WebGLRenderer;
   readonly reduced: boolean;
   /** The point the whole map shrinks towards. */
@@ -94,6 +114,8 @@ export class ConceptMap implements MapModule {
 
   private readonly concept: Concept;
   private readonly imagesLoaded: Promise<unknown>;
+  /** The photo with the concept's back label, the same size as the photo's own art. */
+  private readonly backArt: PhotoArt | null;
   private fade = 0;
   private fadeTarget = 0;
   private growTime = -1;
@@ -126,19 +148,26 @@ export class ConceptMap implements MapModule {
 
     const loads: Promise<void>[] = [];
     const { centre, nodes } = context.content;
-    const photo = makePhotoArt(centre.label);
-    this.centre = this.makeItem(CENTRE_ID, -1, null, photo, photo.radius);
+    const back = concept.backLabel;
+    const photo = makePhotoArt(centre.label, back);
+    this.backArt = back === undefined ? null : makePhotoArt(back, centre.label);
+    if (this.backArt) this.textures.push(this.backArt.texture);
+    this.centre = this.makeItem('centre', CENTRE_ID, -1, null, null, photo, photo.radius);
     this.centre.home.copy(this.pivot);
-    this.centre.sprite.frustumCulled = false; // three 0.161 culls sprites as if their anchor were central
-    if (centre.photo) loads.push(this.loadInto(centre.photo, photo));
+    if (centre.photo) loads.push(this.loadInto(centre.photo, photo, this.backArt));
     nodes.forEach((node, index) => {
       const art = concept.nodeArt(node, index, nodes.length);
-      const reach = Math.hypot(Math.max(art.left, art.right), Math.max(art.below, art.above));
-      const item = this.makeItem(node.id, index, node, art, reach);
-      item.sprite.frustumCulled = false;
+      const item = this.makeItem('node', node.id, index, node, null, art, reachOf(art));
       this.nodes.push(item);
-      if (node.thumb) loads.push(this.loadInto(node.thumb, art));
+      if (node.thumb) loads.push(this.loadInto(node.thumb, art, null));
     });
+    const parts = context.content.parts ?? [];
+    if (concept.partArt) {
+      parts.forEach((part, index) => {
+        const art = concept.partArt?.(part, index, parts.length);
+        if (art) this.parts.push(this.makeItem('part', part.id, index, null, part, art, reachOf(art)));
+      });
+    }
     this.imagesLoaded = Promise.all(loads);
     concept.build(this);
   }
@@ -177,6 +206,16 @@ export class ConceptMap implements MapModule {
 
   hover(id: string | null): void {
     this.hoveredId = id;
+  }
+
+  tap(id: string): boolean {
+    return this.concept.tap?.(this, id) ?? false;
+  }
+
+  /** Shows the photo with the concept's back label (true) or with its own label (false). */
+  showBack(back: boolean): void {
+    const art = back && this.backArt ? this.backArt : this.centre.art;
+    if (this.centre.material.map !== art.texture) this.centre.material.map = art.texture;
   }
 
   pick(raycaster: THREE.Raycaster): string | null {
@@ -291,22 +330,34 @@ export class ConceptMap implements MapModule {
       item.material.dispose();
       freeArt(item.art);
     }
+    if (this.backArt) freeArt(this.backArt);
     this.centre.sprite.geometry.dispose(); // three's sprites share one geometry
     this.concept.dispose();
   }
 
   // --- internals ---
 
-  private makeItem(id: string, index: number, node: MapNodeContent | null, art: GlassArt, reach: number): Item {
+  private makeItem(
+    kind: Item['kind'],
+    id: string,
+    index: number,
+    node: MapNodeContent | null,
+    part: MapPart | null,
+    art: GlassArt,
+    reach: number,
+  ): Item {
     const material = new THREE.SpriteMaterial({ map: art.texture, transparent: true, depthWrite: false, opacity: 0 });
     const sprite = new THREE.Sprite(material);
     sprite.center.set(art.anchorX, art.anchorY);
     sprite.visible = false;
+    sprite.frustumCulled = false; // three 0.161 culls sprites as if their anchor were central
     this.stage.add(sprite);
     const item: Item = {
       id,
+      kind,
       index,
       node,
+      part,
       art,
       sprite,
       material,
@@ -327,9 +378,11 @@ export class ConceptMap implements MapModule {
     return item;
   }
 
-  private loadInto(url: string, art: GlassArt): Promise<void> {
+  private loadInto(url: string, art: GlassArt, also: GlassArt | null): Promise<void> {
     return loadImage(url).then((image) => {
-      if (image && !this.disposed) art.paint(image);
+      if (!image || this.disposed) return;
+      art.paint(image);
+      also?.paint(image);
     });
   }
 
@@ -344,7 +397,7 @@ export class ConceptMap implements MapModule {
 
   /** Focus, hover, the depth cue and the allowed space, then the sprite. */
   private place(item: Item, tick: Tick): void {
-    const isCentre = item.index < 0;
+    const isCentre = item.kind === 'centre';
     const zooms = this.reduced ? 0 : 1; // with reduced motion, zooms become fades
     const focus = item.focus.value * zooms;
     const hover = item.hover.value * zooms;
@@ -424,6 +477,11 @@ export class ConceptMap implements MapModule {
       console.warn('[map] warm-up skipped', error);
     }
   }
+}
+
+/** Radius of an item's tap sphere at scale 1: round its whole art, measured from the anchor. */
+function reachOf(art: GlassArt): number {
+  return Math.hypot(Math.max(art.left, art.right), Math.max(art.below, art.above));
 }
 
 export async function createConceptMap(context: MapContext, concept: Concept): Promise<MapModule> {

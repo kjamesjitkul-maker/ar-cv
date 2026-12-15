@@ -6,6 +6,7 @@
 
 import type { ArEvents, ArProblem, ArSession } from './ar/session';
 import { config, debug } from './config';
+import { loadLocalContent } from './content/local';
 import { categoryNames, placeholderContent } from './content/placeholder';
 import type { PreviewViewer } from './fallback/viewer';
 import { CENTRE_ID, type MapContent, type MapModule } from './stage/map-contract';
@@ -47,7 +48,11 @@ export class App {
   private readonly stage = byId<HTMLDivElement>('stage');
   private readonly status = byId<HTMLParagraphElement>('status');
   private readonly landingNote = byId<HTMLParagraphElement>('landing-note');
-  private readonly content: MapContent = placeholderContent;
+  private content: MapContent = placeholderContent;
+  /** Card text by id; empty until there is approved text (or, on the dev server, private drafts). */
+  private cardText: Partial<Record<string, string>> = {};
+  /** Resolves once the content is known: at once in production, after private/content.ts on the dev server. */
+  private readonly contentReady: Promise<void>;
   private readonly cards: CardLayer;
   private readonly toast = new Toast(byId('toast'));
 
@@ -61,6 +66,11 @@ export class App {
   private scanHelpTimer = 0;
 
   constructor() {
+    this.contentReady = loadLocalContent().then((local) => {
+      if (!local) return;
+      this.content = local.map;
+      this.cardText = local.cards;
+    });
     this.cards = new CardLayer(
       { onRequestClose: () => this.requestCloseCard(), onBrowse: (step) => this.browse(step) },
       prefersReducedMotion(),
@@ -104,7 +114,11 @@ export class App {
     const generation = this.enterView('starting');
     this.status.textContent = 'Opening the camera…';
     try {
-      const [{ ArSession, loadTarget }, { createMap }] = await Promise.all([import('./ar/session'), import('./map')]);
+      const [{ ArSession, loadTarget }, { createMap }] = await Promise.all([
+        import('./ar/session'),
+        import('./map'),
+        this.contentReady,
+      ]);
       const targetSrc = await loadTarget();
       if (generation !== this.generation) return;
       const session = new ArSession(this.stage, targetSrc, this.arEvents(generation));
@@ -138,13 +152,17 @@ export class App {
     const generation = this.enterView('preview');
     if (message) this.toast.show(message, 9000);
     try {
-      const [{ PreviewViewer }, { createMap }] = await Promise.all([import('./fallback/viewer'), import('./map')]);
+      const [{ PreviewViewer }, { createMap }] = await Promise.all([
+        import('./fallback/viewer'),
+        import('./map'),
+        this.contentReady,
+      ]);
       if (generation !== this.generation) return;
       const viewer = new PreviewViewer(
         this.stage,
         {
           onTap: (id) => {
-            if (generation === this.generation && id) this.openCard(id);
+            if (generation === this.generation && id) this.handleTap(id);
           },
           onFirstDrag: () => {
             document.body.dataset.dragged = 'yes';
@@ -239,7 +257,7 @@ export class App {
         if (live()) this.setTracking(false);
       },
       onTap: (id) => {
-        if (live() && id) this.openCard(id);
+        if (live() && id) this.handleTap(id);
       },
     };
   }
@@ -255,6 +273,15 @@ export class App {
   }
 
   // --- cards ---
+
+  /** A tap on the map: the map may handle it itself (a part, or back to the parts), else it opens a card. */
+  private handleTap(id: string): void {
+    if (this.map?.tap?.(id)) {
+      if (this.cards.current !== null) this.requestCloseCard();
+      return;
+    }
+    this.openCard(id);
+  }
 
   private openCard(id: string): void {
     const item = this.cardItem(id);
@@ -290,14 +317,17 @@ export class App {
     if (state) history.replaceState({ ...state, card: next.id } satisfies NavState, '');
   }
 
-  /** Placeholder card text until the real content is written. */
+  /** The card for a node or the photo. Placeholder text until the real content is written. */
   private cardItem(id: string): CardItem | null {
     if (id === CENTRE_ID) {
-      return { id, eyebrow: 'About me', title: this.content.centre.label, body: 'A short introduction comes later.' };
+      const body = this.cardText[id] ?? 'A short introduction comes later.';
+      return { id, eyebrow: 'About me', title: this.content.centre.label, body };
     }
     const node = this.content.nodes.find((candidate) => candidate.id === id);
     if (!node) return null;
-    return { id, eyebrow: categoryNames[node.category], title: node.label, body: 'Details for this item come later.' };
+    const part = node.part ? this.content.parts?.find((candidate) => candidate.id === node.part) : undefined;
+    const body = this.cardText[id] ?? 'Details for this item come later.';
+    return { id, eyebrow: part?.label ?? categoryNames[node.category], title: node.label, body };
   }
 
   private positionOf(id: string): { index: number; total: number } | null {

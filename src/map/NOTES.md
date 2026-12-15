@@ -1,7 +1,8 @@
 # 3D map: design notes
 
 The map for the AR CV, built from `docs/map-design-brief.md` and delivered as `docs/map-export.md` asks.
-Placeholder content only. three.js 0.161.0 with no add-ons and no asset files: everything is drawn in code.
+Placeholder content in the repo; James's own text shows only on the dev server (see Content, under the
+brain's three parts). three.js 0.161.0 with no add-ons and no asset files: everything is drawn in code.
 
 ## Files
 
@@ -9,10 +10,10 @@ Placeholder content only. three.js 0.161.0 with no add-ons and no asset files: e
 | --- | --- |
 | `index.ts` | `createMap()`: reads `?map=` from the address and loads that concept, the crown by default (see Concepts). |
 | `concepts/crown.ts` | The crown, the Decided design: the `GlassMap` class. Builds the sprites and meshes; each frame runs the fades, the grow-in, idle motion, focus, hover and the depth cue, and keeps everything inside the allowed space; answers `pick()`; compiles the shaders early; frees everything in `dispose()`. |
-| `core.ts` | `ConceptMap`: the same jobs for the six other concepts, which only add their look. |
+| `core.ts` | `ConceptMap`: the same jobs for the six other concepts, which only add their look. For a concept that shows the CV's parts (the brain) it also makes a sprite per part, passes taps on to the concept (`tap()`) and swaps the photo's label for "‹ Back". |
 | `concepts/*.ts` | One file per concept (brain, synapse, hologram, tree, galaxy, orbits), its numbers at the top; `shared.ts` holds their helpers. |
 | `fx.ts` | For the concepts: ribbons (lines turned to the camera, or flat on the paper), sparks (soft points), the shader parts for clouds of dots, and a soft glow sprite. |
-| `tags.ts` | Item art for the concepts: a marker (neuron, cell body, star, planet, bud) with a small glass label under it, or a hologram card. |
+| `tags.ts` | Item art for the concepts: a marker (neuron, cell body, star, planet, bud) with a small glass label under it, a hologram card, or a part's glowing orb over a bold glass label. |
 | `config.ts` | Every number worth tuning for the crown and the shared parts, grouped by topic. Start here. |
 | `glass.ts` | Draws the glass onto canvases once, at load: the bubble pills (tinted glass, an icon or the thumbnail, the label fitted to two lines), the photo with its ring and name label, and the soft blob and ring used on the paper. Loads the photo and thumbnails. |
 | `layout.ts` | The crown's fixed bubble positions (below). |
@@ -104,7 +105,7 @@ reduced motion and the allowed space behave as in the crown; each concept file o
 | id | The idea | Decided look items it changes |
 | --- | --- | --- |
 | `crown` | The Decided design: glass bubbles in a crown round the photo, thin white lines. | None. |
-| `brain` | A see-through brain of about 4,200 small glowing dots, two halves with folds and a cerebellum, floating over the QR code with the photo in its middle. The items are brighter neurons round its widest part, joined to the photo by thin lines with pulses of light; in the grow-in the dots rise from the paper and gather. | Bubble shape (a glowing neuron with a small glass label), layout (on the brain's surface), lines (coloured, with pulses), glass (only the labels). |
+| `brain` | A see-through brain of about 4,200 small glowing dots, two halves with folds and a cerebellum, floating over the QR code with the photo in its middle; in the grow-in the dots rise from the paper and gather. With James's three parts it is a menu you dive into: see "The brain's three parts" below. Without parts, the items are brighter neurons on a ring round the photo, joined to it by thin lines with pulses of light. | Bubble shape (a glowing neuron with a small glass label), layout (a menu of parts, then one part's items on a ring), lines (coloured, with pulses), glass (only the labels). |
 | `synapse` | No outline: each category is a cluster of glowing neuron bodies, like a region of the brain. Curved fibres run from the photo to a branching point per cluster, on to each item, and between the items of a category; pulses of light keep travelling along them. | Bubble shape (a cell body with dendrites and a small label), layout (five clusters), lines (curved, branching, coloured, with pulses), glass (only the labels). |
 | `hologram` | A faint cyan beam rises from the QR code like a projector's. Inside it one thin glowing ring per category floats at its own height and carries its items as small see-through cards. Scanlines, a band of light rising and a slight flicker. The photo sits at the top. | Bubble shape (cards), layout (rings in the beam), lines (rings instead of lines), glass (cyan hologram cards), photo (at the top, 80 % size). |
 | `tree` | A trunk of light grows out of the QR code and splits into five branches, one per category; the items open like buds at the twig tips. Thin roots spread over the paper towards the printed dots, and light runs up the trunk to the buds. The photo sits at the fork. | Bubble shape (a bud with a small label), layout (branch tips), lines (trunk, branches and roots), photo (at the fork, on the trunk). |
@@ -124,6 +125,74 @@ the label text size (as in the crown's bubbles), the lost and found fades, focus
   they show there at all (additive light vanishes on white).
 - The hologram's cards dim to 82 % for a moment now and then (its flicker). Off with reduced motion.
 - Real thumbnails sit inside the markers; only the icons and placeholders have been seen so far.
+
+## The brain's three parts
+
+James chose the brain and asked for the CV in a few big parts that the reader taps to dive into
+(15 Dec 2026): Background, Obsessions and What's next. `?map=brain` shows it.
+
+**How it works.**
+- **The menu.** The whole brain, seen from the side with its front towards the reader's right. Each
+  part owns a lobe (Background the front, Obsessions the top, What's next the back): its dots take the
+  part's colour (blue, violet, coral), and its label sits on the lobe as a glowing orb over a glass
+  pill, joined to the photo by a line. The photo, "James", stays in the middle.
+- **Diving in (0.9 s).** Tapping a part sends that lobe's dots out into a field of stars round the map,
+  turning slowly, while the rest of the brain gathers into small balls of dots: the other parts, now
+  smaller orbs in a dock at the front, over the paper. The part's items fly out of its label onto a
+  tilted ring round the photo (six at most, so no view shows more than six). The photo's label changes
+  to "‹ Back".
+- **Items.** Tapping one opens its card, as before. The card's eyebrow names the part and its count
+  runs over all 15. Browsing past a part's last item carries on into the next part: the map dives into
+  it by itself.
+- **Moving around.** A docked orb switches to that part; the photo goes back to the whole brain. In the
+  menu, the photo opens About me as before. A tap that changes the view closes an open card. A tap
+  during a change waits for it (one at most), and a tap back the way it came turns round at once.
+- **Facing the reader.** The brain turns slowly to face the camera's direction round the sheet, plus a
+  slow sway, so the lobes and the ring read from the front from any side.
+- **Reduced motion.** No turning, sway, twinkle or pulses; a change of view fades out and in (0.4 s)
+  instead of flying.
+- **Without parts** (content with no `parts`), the brain stays whole and every item sits on the ring.
+
+**Decided points this changes** (James said yes to the proposal that listed them, 15 Dec 2026):
+- Five categories become three parts. The categories stay in the content, since the other concepts
+  use them, but the brain colours by part.
+- One ring of bubbles becomes two levels: the parts, then the items of one part.
+- At most 12 bubbles becomes at most 15 items, at most 6 in one part.
+
+**Interface** (`src/stage/map-contract.ts`). Optional additions; maps that ignore them work as before:
+- `MapPart`, `MapContent.parts` and `MapNodeContent.part`.
+- `MapModule.tap?(id)`: the app calls it on every tap. True means the map handled it (a part, or
+  back), so the app opens no card and closes an open one.
+- `focus(id)` on an item of another part dives into that part (browsing).
+
+The app side (`src/app.ts`, outside the map): `handleTap()`, the part as the card's eyebrow, and the
+local content below.
+
+**Content.** The committed placeholder (`src/content/placeholder.ts`) has the three part names and
+6, 6 and 3 numbered items. On the dev server only, a git-ignored `private/content.ts` replaces it
+with James's own labels and card drafts (`src/content/local.ts`). Production builds never include it:
+the build has no draft text (checked by searching `dist/`).
+
+**Measured.**
+- An automated check in the browser drove the map through every view in turn (the menu, each part, back,
+  a switch from part to part), with 40 random camera poses per view, taps at every item and around it,
+  then taps, focus, a lost and found, reduced motion and memory. Nothing left the allowed space in any
+  view or during a change: items reach radius 0.589, top 0.79, lowest item edge 0.16; dots (the brain,
+  the stars, the balls) radius 0.565 and top 0.786 at most, all above the paper; lines and flashes inside.
+- 1,937 taps at item centres and 15,496 around them all found an item. 4 of the 1,937 found the photo
+  instead of an item just behind it, at low angles.
+- The map's own draw calls: 9 in the menu, 14 inside Background or Obsessions, 11 inside What's next.
+  `update()` about 0.01 ms. No new shader programs once shown; every geometry and texture freed.
+- In the app with the simulated camera, through the real tap path: a part dives in, an item opens its
+  card (eyebrow "Obsessions", "8 of 15"), a docked orb switches parts, the photo goes back and then
+  opens About me.
+
+**Known limits.**
+- With the simulated camera close and steep (37 cm, 54° up), the top label touches the edge of the
+  picture. At 44 cm everything fits, and a phone's lens sees more than the simulated 45°. Worth
+  checking on the iPhone.
+- While a card is open it covers the dock on a small screen: close the card to switch parts (browsing
+  also moves between parts).
 
 ## Measured
 
@@ -149,14 +218,18 @@ the label text size (as in the crown's bubbles), the lost and found fades, focus
 
   | id | Draw calls, whole page (no-camera view) | Taps at an item's centre that hit an item in front of it |
   | --- | --- | --- |
-  | `brain` | 18 (16 in AR with the simulated camera) | 15 % |
+  | `brain` | 18 (16 in AR with the simulated camera), before the parts | 15 % before the parts; 0.2 % with them |
   | `synapse` | 17 | 15 % |
   | `hologram` | 18 | 22 % |
   | `tree` | 17 | 14 % |
   | `galaxy` | 18 | 10 % |
   | `orbits` | 17 | 23 % |
 
-  The last column is a rough measure of how often items cover each other over all those views.
+  The last column is a rough measure of how often items cover each other over all those views. With
+  15 items instead of 12 (15 Dec 2026), the five concepts without parts still keep to the allowed space
+  and find every tap (worst item edge: radius 0.590, top 0.79), but items cover each other about twice
+  as often (28 to 45 % of the taps at an item's centre hit an item in front of it). The crown fits 15
+  too, but crowds: from the front some labels overlap.
 - **In the app:** in both views, tapping bubbles and the photo, browsing from card to card, closing,
   hover and dragging. In AR, losing and finding the sheet with a card open. A photo and thumbnails
   (with one broken link) drawn into the glass. Opening and closing the no-camera view 22 times: no
@@ -185,6 +258,7 @@ Questions 1 to 4 wait until James has picked a concept.
 
 ## Interface
 
-No change needed. If the bubbles should later switch between dark and light glass with the brightness
+Changed for the brain's three parts (15 Dec 2026): optional `parts`, `part` and `tap()`, described
+above. If the bubbles should later switch between dark and light glass with the brightness
 of the camera picture, an optional `setTheme('dark' | 'light')` on `MapModule` would let the app tell
 the map; the glass would then be drawn in both styles at load.

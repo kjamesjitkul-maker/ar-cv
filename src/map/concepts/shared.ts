@@ -23,7 +23,11 @@ export function groupByCategory(items: readonly Item[]): Item[][] {
 
 /** A category's tint in linear RGB (0 to 1), for vertex colours and shaders. */
 export function tintOf(category: MapCategory | undefined, lighten = 0): Rgb {
-  const t = category ? TINT[category] : ([200, 220, 255] as const);
+  return linearOf(category ? TINT[category] : [200, 220, 255], lighten);
+}
+
+/** An sRGB colour (0 to 255) in linear RGB (0 to 1), lightened towards white by `lighten`. */
+export function linearOf(t: readonly [number, number, number], lighten = 0): Rgb {
   const c = new THREE.Color().setRGB(
     (t[0] + (255 - t[0]) * lighten) / 255,
     (t[1] + (255 - t[1]) * lighten) / 255,

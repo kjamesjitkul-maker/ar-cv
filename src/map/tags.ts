@@ -1,5 +1,6 @@
 // Item art for the concepts (?map=...): a marker (a neuron, a cell body, a star, a planet, a bud)
-// with a small glass label under it, or a hologram card. Drawn once at load, like the crown's pills.
+// with a small glass label under it, or a hologram card; and the art for the CV's parts, a glowing
+// orb with a larger label. Drawn once at load, like the crown's pills.
 
 import type * as THREE from 'three';
 import type { MapCategory } from '../stage/map-contract';
@@ -10,6 +11,7 @@ import {
   circlePath,
   drawCover,
   drawGlass,
+  drawGlint,
   drawIcon,
   drawShadow,
   drawText,
@@ -31,15 +33,16 @@ export type Marker = 'neuron' | 'soma' | 'star' | 'planet' | 'bud';
 // Label text as in the crown's bubbles (font 0.03, down to 0.025), so it reads as well.
 const LABEL = { height: 0.054, pad: 0.022, gap: 0.008, font: 0.03, minFont: 0.025, maxWidth: 0.2 };
 const CARD = { height: 0.07, pad: 0.016, icon: 0.02, gap: 0.01, font: 0.029, minFont: 0.025, maxWidth: 0.16 };
+/** A part's art: the orb's diameter, and a label a size up from the items' (bold, one line). */
+const PART = { marker: 0.085, height: 0.064, pad: 0.026, gap: 0.009, font: 0.037, minFont: 0.03, maxWidth: 0.27 };
 const TAU = Math.PI * 2;
 
 /**
  * A marker with the item's label in a small glass pill under it. The anchor (the item's position)
- * is the marker's centre, so lines and pulses meet the marker.
+ * is the marker's centre, so lines and pulses meet the marker. tint: the category's, unless given.
  */
-export function makeTagArt(label: string, category: MapCategory, marker: Marker, size: number): BubbleArt {
+export function makeTagArt(label: string, category: MapCategory, marker: Marker, size: number, tint: Rgb = TINT[category]): BubbleArt {
   const [canvas, g] = makeCanvas(8, 8);
-  const tint = TINT[category];
   const text = fitText(g, label, 600, px(LABEL.font), px(LABEL.minFont), px(LABEL.maxWidth), 2);
   const pad = px(TEXTURE.pad);
   const m = px(size);
@@ -66,6 +69,40 @@ export function makeTagArt(label: string, category: MapCategory, marker: Marker,
   };
   paint(null);
   return artOf(canvas, texture, paint, cx, cy, w / 2, m / 2, m / 2 + px(LABEL.gap) + pillH);
+}
+
+/**
+ * One of the CV's parts: a glowing orb in the part's colour, with the part's name in a glass pill
+ * under it, a size up from the items' labels. The anchor is the orb's centre.
+ */
+export function makePartArt(label: string, tint: Rgb): BubbleArt {
+  const [canvas, g] = makeCanvas(8, 8);
+  const text = fitText(g, label, 700, px(PART.font), px(PART.minFont), px(PART.maxWidth), 1);
+  const pad = px(TEXTURE.pad);
+  const m = px(PART.marker);
+  const pillH = px(PART.height);
+  const pillW = Math.max(pillH * 1.8, text.width + px(PART.pad) * 2);
+  const w = Math.max(m, pillW);
+  canvas.width = Math.ceil(w + pad * 2);
+  canvas.height = Math.ceil(m + px(PART.gap) + pillH + pad * 2);
+  const cx = canvas.width / 2;
+  const cy = pad + m / 2;
+  const box = { x: cx - pillW / 2, y: pad + m + px(PART.gap), w: pillW, h: pillH };
+  const pill: Shape = (c) => capsulePath(c, box.x, box.y, box.w, box.h);
+
+  const texture = textureOf(canvas);
+  const paint = (): void => {
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    drawShadow(g, pill);
+    drawGlass(g, pill, box, tint);
+    drawEdge(g, pill, tint);
+    drawGlint(g, box.x + pillH / 2, box.y + pillH / 2, pillH / 2);
+    drawText(g, text, cx, box.y + box.h / 2, 'center');
+    drawOrb(g, cx, cy, m / 2, tint);
+    texture.needsUpdate = true;
+  };
+  paint();
+  return artOf(canvas, texture, paint, cx, cy, w / 2, m / 2, m / 2 + px(PART.gap) + pillH);
 }
 
 /** A hologram card: a see-through cyan glass card with scanlines, the category's icon and the label. */
@@ -316,6 +353,24 @@ function drawMarker(
       break;
     }
   }
+  g.restore();
+}
+
+/** A glowing sphere of light: a soft halo, a lit body with a bright spot, a thin ring of light round it. */
+function drawOrb(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, tint: Rgb): void {
+  g.save();
+  glow(g, cx, cy, r, tint, 0.75);
+  const body = g.createRadialGradient(cx - r * 0.16, cy - r * 0.18, r * 0.02, cx, cy, r * 0.5);
+  body.addColorStop(0, rgba(WHITE, 1));
+  body.addColorStop(0.35, rgba(mix(tint, WHITE, 0.55), 1));
+  body.addColorStop(1, rgba(tint, 0.95));
+  circlePath(g, cx, cy, r * 0.48);
+  g.fillStyle = body;
+  g.fill();
+  circlePath(g, cx, cy, r * 0.48);
+  g.strokeStyle = rgba(mix(tint, WHITE, 0.75), 0.9);
+  g.lineWidth = r * 0.06;
+  g.stroke();
   g.restore();
 }
 

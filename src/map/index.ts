@@ -15,10 +15,10 @@ export function chosenConcept(): ConceptId {
   return (CONCEPT_IDS as readonly string[]).includes(id ?? '') ? (id as ConceptId) : 'crown';
 }
 
-async function loadConcept(id: Exclude<ConceptId, 'crown'>): Promise<Concept> {
+async function loadConcept(id: Exclude<ConceptId, 'crown'>, context: MapContext): Promise<Concept> {
   switch (id) {
     case 'brain':
-      return (await import('./concepts/brain')).brain();
+      return (await import('./concepts/brain')).brain(context.content.parts);
     case 'synapse':
       return (await import('./concepts/synapse')).synapse();
     case 'hologram':
@@ -35,6 +35,6 @@ async function loadConcept(id: Exclude<ConceptId, 'crown'>): Promise<Concept> {
 export const createMap: CreateMap = async (context: MapContext): Promise<MapModule> => {
   const id = chosenConcept();
   if (id === 'crown') return (await import('./concepts/crown')).createCrownMap(context);
-  const [{ createConceptMap }, concept] = await Promise.all([import('./core'), loadConcept(id)]);
+  const [{ createConceptMap }, concept] = await Promise.all([import('./core'), loadConcept(id, context)]);
   return createConceptMap(context, concept);
 };

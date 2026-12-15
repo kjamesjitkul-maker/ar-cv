@@ -11,12 +11,26 @@ import type { Camera, Object3D, Raycaster, WebGLRenderer } from 'three';
 /** The five categories. Each gets a faint tint. */
 export type MapCategory = 'work' | 'research' | 'founder' | 'education' | 'extra';
 
+/**
+ * One of the CV's big parts (James, 15 Dec 2026: Background, Obsessions, What's next). A map that
+ * shows parts opens with them as a menu; tapping one dives into it and shows its items. Maps that
+ * do not show parts ignore them.
+ */
+export interface MapPart {
+  /** Stable id, distinct from every node id and from CENTRE_ID. pick() returns it for the part itself. */
+  id: string;
+  /** One or two words. */
+  label: string;
+}
+
 export interface MapNodeContent {
   /** Stable id, used for tapping and for the card. */
   id: string;
   /** Two or three words. */
   label: string;
   category: MapCategory;
+  /** The id of the part it belongs to, when MapContent.parts is given. */
+  part?: string;
   /** Optional thumbnail (WebP), as a URL the app has already resolved. */
   thumb?: string;
 }
@@ -24,7 +38,12 @@ export interface MapNodeContent {
 export interface MapContent {
   /** The centre: James's photo and the label under it. */
   centre: { label: string; photo?: string };
-  /** In CV order, which is also the order the cards browse in. At most 12. */
+  /** Optional: the big parts, in CV order. When given, every node names its part and the nodes are in part order. */
+  parts?: MapPart[];
+  /**
+   * In CV order, which is also the order the cards browse in. At most 15, and at most 6 in one part
+   * (James, 15 Dec 2026: three parts replace the 12-bubble cap; each view still shows 6 or fewer).
+   */
   nodes: MapNodeContent[];
 }
 
@@ -72,7 +91,17 @@ export interface MapModule {
   update(frame: MapFrame): void;
   /** Tapping: the id of the node this ray hits (CENTRE_ID for the photo), or null. Use generous invisible hit areas. */
   pick(raycaster: Raycaster): string | null;
-  /** Bring one node forward and dim the rest (id), or return to normal (null). The app shows the HTML card. */
+  /**
+   * Optional. The app calls it first with every id pick() returned. Return true when the map
+   * handled the tap itself (a part: dive into it; the photo while inside a part: back to the
+   * parts), so the app opens no card and closes an open one. Return false to let the app open
+   * the card for that id. Maps without it get a card for every tap.
+   */
+  tap?(id: string): boolean;
+  /**
+   * Bring one node forward and dim the rest (id), or return to normal (null). The app shows the HTML card.
+   * A map with parts also shows the node's part, so browsing the cards carries on into the next part.
+   */
   focus(id: string | null): void;
   /** Optional. Desktop no-camera view only: the node under the mouse pointer (as pick() found it), or null. Light it up slightly. */
   hover?(id: string | null): void;
