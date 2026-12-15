@@ -10,7 +10,7 @@ The point is to show that James builds with new technology instead of only listi
 
 **Decided** items are fixed: ask James before changing one. **Targets** are goals to test against, not promises.
 
-**Who does what.** The app, which is being built now, handles the camera, the tracking, detecting when the sheet is found and lost, smoothing the movement, telling taps from drags, the HTML cards, the no-camera preview, and the `followStrength` turn of the whole map. Your map only draws and animates what sits above the paper, and answers which node a tap hit.
+**Who does what.** The app (already built, with a placeholder map) handles the camera, the tracking, detecting when the sheet is found and lost, smoothing the movement, telling taps from drags, the HTML cards, the no-camera preview, and the `followStrength` turn of the whole map. Your map only draws and animates what sits above the paper, and answers which node a tap hit.
 
 ## How it is seen
 
@@ -106,7 +106,7 @@ Target phone: James's iPhone 16, with tracking running. Tracking is the heaviest
 1. A working three.js build of the map, with placeholder content.
 2. A short note of your design decisions, including any three.js add-ons used and anything that questions a Decided item.
 
-The exact delivery format (the code interface and the files) is set out in a separate export guide, `docs/map-export.md`, which James will provide. Your work must follow it before anything is handed back. The repo is public, so use placeholder content only.
+The exact delivery format (the code interface and the files) is set out in a separate export guide, `docs/map-export.md` in the repo. Read it before you start, and follow it before anything is handed back. The repo is public, so use placeholder content only.
 
 ## Checklist
 
