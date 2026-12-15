@@ -6,6 +6,9 @@ dist/
 # Local only: the project brief holds plans that are not meant for a public repo.
 BRIEF.md
 
+# Local only: personal files such as the CV and test prints.
+private/
+
 # Local environment files and local Claude Code settings
 .env*.local
 .claude/

@@ -1,0 +1,339 @@
+// The app: the landing card, then the AR view or the no-camera view, and the cards.
+//
+// Views: landing → starting (camera permission, engine warm-up) → ar, or preview.
+// Each view gets one browser history entry, and an open card one more, so the
+// phone's back button closes the card first, then the view, without leaving the site.
+
+import type { ArEvents, ArProblem, ArSession } from './ar/session';
+import { config, debug } from './config';
+import { categoryNames, placeholderContent } from './content/placeholder';
+import type { PreviewViewer } from './fallback/viewer';
+import { CENTRE_ID, type MapContent, type MapModule } from './stage/map-contract';
+import { CardLayer, type CardItem } from './ui/card';
+import { Toast } from './ui/toast';
+
+type View = 'landing' | 'starting' | 'ar' | 'preview';
+
+interface NavState {
+  view: 'ar' | 'preview';
+  card?: string;
+}
+
+const SCAN_HELP_AFTER_MS = 15_000; // offer the no-camera view if the sheet is not found by then
+
+const fallbackMessages: Record<ArProblem, string> = {
+  denied: 'Camera access is off, so here is the map without the camera. To use AR, allow the camera for this site, then tap Use camera.',
+  'no-camera': 'No camera could be opened, so here is the map without it.',
+  unsupported: 'This browser cannot use the camera here, so here is the map without it.',
+  engine: 'AR could not start on this device, so here is the map without the camera.',
+};
+
+function byId<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`#${id} is missing from index.html`);
+  return element as T;
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function navState(): NavState | null {
+  const state: unknown = history.state;
+  return state && typeof state === 'object' && 'view' in state ? (state as NavState) : null;
+}
+
+export class App {
+  private readonly stage = byId<HTMLDivElement>('stage');
+  private readonly status = byId<HTMLParagraphElement>('status');
+  private readonly landingNote = byId<HTMLParagraphElement>('landing-note');
+  private readonly content: MapContent = placeholderContent;
+  private readonly cards: CardLayer;
+  private readonly toast = new Toast(byId('toast'));
+
+  private view: View = 'landing';
+  /** Goes up whenever the view changes, so late results from an abandoned start are ignored. */
+  private generation = 0;
+  private session: ArSession | null = null;
+  private viewer: PreviewViewer | null = null;
+  private map: MapModule | null = null;
+  private pointer: { x: number; y: number } | null = null;
+  private scanHelpTimer = 0;
+
+  constructor() {
+    this.cards = new CardLayer(
+      { onRequestClose: () => this.requestCloseCard(), onBrowse: (step) => this.browse(step) },
+      prefersReducedMotion(),
+    );
+    byId('start-ar').addEventListener('click', () => void this.openAr());
+    byId('open-preview').addEventListener('click', () => void this.openPreview());
+    byId('use-camera').addEventListener('click', () => void this.openAr());
+    byId('scan-preview').addEventListener('click', () => void this.openPreview());
+    byId('close-view').addEventListener('click', () => this.requestLanding());
+    // Remember where taps start, so a card can grow out of the tapped point.
+    this.stage.addEventListener('pointerdown', (event) => (this.pointer = { x: event.clientX, y: event.clientY }), {
+      capture: true,
+    });
+    window.addEventListener('popstate', this.handlePopState);
+    if (debug) this.startDebugPanel();
+  }
+
+  start(): void {
+    // A reload inside a view comes back to the landing card; the camera always needs a fresh tap.
+    if (navState()) history.replaceState(null, '');
+    if (new URLSearchParams(location.search).has('preview')) {
+      void this.openPreview();
+      return;
+    }
+    // Once the landing card has painted, fetch three.js, MindAR, the map and the tracking file,
+    // so Start AR feels instant.
+    requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        import('./ar/session')
+          .then((module) => module.loadTarget())
+          .catch((error: unknown) => console.warn('[preload]', error));
+        import('./map').catch((error: unknown) => console.warn('[preload]', error));
+      }, 0);
+    });
+  }
+
+  // --- views ---
+
+  private async openAr(): Promise<void> {
+    if (this.view === 'starting' || this.view === 'ar') return;
+    const generation = this.enterView('starting');
+    this.status.textContent = 'Opening the camera…';
+    try {
+      const [{ ArSession, loadTarget }, { createMap }] = await Promise.all([import('./ar/session'), import('./map')]);
+      const targetSrc = await loadTarget();
+      if (generation !== this.generation) return;
+      const session = new ArSession(this.stage, targetSrc, this.arEvents(generation));
+      this.session = session;
+      const map = await createMap({
+        mode: 'ar',
+        renderer: session.renderer,
+        content: this.content,
+        reducedMotion: prefersReducedMotion(),
+      });
+      if (generation !== this.generation) {
+        map.dispose();
+        return;
+      }
+      session.attach(map);
+      this.map = map;
+      await session.start();
+      if (generation !== this.generation) return;
+      this.setView('ar');
+      this.setTracking(false);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      console.error('[AR]', error);
+      const problem = (error as { problem?: ArProblem } | null)?.problem ?? 'engine';
+      void this.openPreview(fallbackMessages[problem]);
+    }
+  }
+
+  private async openPreview(message?: string): Promise<void> {
+    if (this.view === 'preview') return;
+    const generation = this.enterView('preview');
+    if (message) this.toast.show(message, 9000);
+    try {
+      const [{ PreviewViewer }, { createMap }] = await Promise.all([import('./fallback/viewer'), import('./map')]);
+      if (generation !== this.generation) return;
+      const viewer = new PreviewViewer(
+        this.stage,
+        {
+          onTap: (id) => {
+            if (generation === this.generation && id) this.openCard(id);
+          },
+          onFirstDrag: () => {
+            document.body.dataset.dragged = 'yes';
+          },
+        },
+        prefersReducedMotion(),
+      );
+      this.viewer = viewer;
+      const map = await createMap({
+        mode: 'preview',
+        renderer: viewer.renderer,
+        content: this.content,
+        reducedMotion: prefersReducedMotion(),
+      });
+      if (generation !== this.generation) {
+        map.dispose();
+        return;
+      }
+      viewer.attach(map);
+      this.map = map;
+      viewer.start();
+    } catch (error) {
+      if (generation !== this.generation) return;
+      console.error('[preview]', error);
+      this.goLanding();
+      history.replaceState(null, '');
+      this.landingNote.textContent = 'This device cannot show 3D graphics, so the map cannot open here.';
+      this.landingNote.hidden = false;
+    }
+  }
+
+  /** Leaves the current view and enters a new one. Returns the new generation. */
+  private enterView(view: 'starting' | 'preview'): number {
+    const fromLanding = this.view === 'landing';
+    this.teardown();
+    this.generation += 1;
+    this.setView(view);
+    this.landingNote.hidden = true;
+    const state: NavState = { view: view === 'preview' ? 'preview' : 'ar' };
+    if (fromLanding) history.pushState(state, '');
+    else history.replaceState(state, '');
+    return this.generation;
+  }
+
+  /** The X button: back to the landing card, through the history entry the view added. */
+  private requestLanding(): void {
+    if (navState()) history.back(); // handlePopState does the rest
+    else this.goLanding();
+  }
+
+  private goLanding(): void {
+    this.teardown();
+    this.generation += 1;
+    this.setView('landing');
+  }
+
+  private teardown(): void {
+    this.cards.closeNow();
+    window.clearTimeout(this.scanHelpTimer);
+    this.session?.stop(); // also disposes the map
+    this.session = null;
+    this.viewer?.stop();
+    this.viewer = null;
+    this.map = null;
+    this.stage.replaceChildren();
+    delete document.body.dataset.tracking;
+    delete document.body.dataset.scanHelp;
+    delete document.body.dataset.dragged;
+  }
+
+  private setView(view: View): void {
+    this.view = view;
+    document.body.dataset.mode = view;
+  }
+
+  private arEvents(generation: number): ArEvents {
+    const live = (): boolean => generation === this.generation;
+    return {
+      onCameraOpen: () => {
+        if (live()) this.status.textContent = 'Getting ready…';
+      },
+      onCameraEnded: () => {
+        if (!live()) return;
+        this.goLanding();
+        history.replaceState(null, '');
+        this.toast.show('The camera stopped. Tap Start AR to try again.');
+      },
+      onFound: () => {
+        if (live()) this.setTracking(true);
+      },
+      onLost: () => {
+        if (live()) this.setTracking(false);
+      },
+      onTap: (id) => {
+        if (live() && id) this.openCard(id);
+      },
+    };
+  }
+
+  /** Shows or hides the scanning hint. */
+  private setTracking(found: boolean): void {
+    document.body.dataset.tracking = found ? 'yes' : 'no';
+    window.clearTimeout(this.scanHelpTimer);
+    document.body.dataset.scanHelp = 'no';
+    if (!found) {
+      this.scanHelpTimer = window.setTimeout(() => (document.body.dataset.scanHelp = 'yes'), SCAN_HELP_AFTER_MS);
+    }
+  }
+
+  // --- cards ---
+
+  private openCard(id: string): void {
+    const item = this.cardItem(id);
+    const view = this.view === 'preview' ? 'preview' : 'ar';
+    if (!item) return;
+    const wasOpen = this.cards.current !== null;
+    this.cards.open(item, this.pointer, this.positionOf(id));
+    this.map?.focus(id);
+    const state: NavState = { view, card: id };
+    if (wasOpen) history.replaceState(state, '');
+    else history.pushState(state, '');
+  }
+
+  private requestCloseCard(): void {
+    if (navState()?.card) history.back(); // handlePopState closes it
+    else this.closeCard();
+  }
+
+  private closeCard(): void {
+    this.cards.close();
+    this.map?.focus(null);
+  }
+
+  private browse(step: -1 | 1): void {
+    const current = this.cards.current;
+    const index = this.content.nodes.findIndex((node) => node.id === current);
+    const next = index >= 0 ? this.content.nodes[index + step] : undefined;
+    const item = next ? this.cardItem(next.id) : null;
+    if (!next || !item) return;
+    this.cards.show(item, this.positionOf(next.id));
+    this.map?.focus(next.id);
+    const state = navState();
+    if (state) history.replaceState({ ...state, card: next.id } satisfies NavState, '');
+  }
+
+  /** Placeholder card text until the real content is written. */
+  private cardItem(id: string): CardItem | null {
+    if (id === CENTRE_ID) {
+      return { id, eyebrow: 'About me', title: this.content.centre.label, body: 'A short introduction comes later.' };
+    }
+    const node = this.content.nodes.find((candidate) => candidate.id === id);
+    if (!node) return null;
+    return { id, eyebrow: categoryNames[node.category], title: node.label, body: 'Details for this item come later.' };
+  }
+
+  private positionOf(id: string): { index: number; total: number } | null {
+    const index = this.content.nodes.findIndex((node) => node.id === id);
+    return index < 0 ? null : { index, total: this.content.nodes.length };
+  }
+
+  private readonly handlePopState = (): void => {
+    const state = navState();
+    if (this.cards.current !== null && !state?.card) this.closeCard();
+    if (this.view !== 'landing' && !state) this.goLanding();
+  };
+
+  // --- ?debug ---
+
+  private startDebugPanel(): void {
+    const panel = byId<HTMLParagraphElement>('debug-panel');
+    panel.hidden = false;
+    const settings =
+      `mincf ${config.tracking.filterMinCF} · beta ${config.tracking.filterBeta} · ` +
+      `smooth ${config.followRate} · face ${config.followStrength}`;
+    let frames = 0;
+    let since = performance.now();
+    const tick = (now: number): void => {
+      frames += 1;
+      if (now - since >= 500) {
+        const fps = Math.round((frames * 1000) / (now - since));
+        frames = 0;
+        since = now;
+        const renderer = this.session?.renderer ?? this.viewer?.renderer;
+        const calls = renderer ? renderer.info.render.calls : 0;
+        const tracking = this.session ? (this.session.tracking ? 'yes' : 'no') : '-';
+        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking}\n${settings}`;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}

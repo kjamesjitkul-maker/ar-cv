@@ -1,0 +1,54 @@
+// Every tunable number in one place. Sizes are in sheet widths: 1 = the width of
+// the printed sheet (21 cm on A4).
+//
+// Some values can be changed from the address bar while testing on a phone, for
+// example ?mincf=0.0001&beta=500&smooth=10&face=0.5. They are read once on load.
+
+const params = new URLSearchParams(location.search);
+
+function numberParam(name: string, fallback: number, min: number, max: number): number {
+  const raw = params.get(name);
+  if (raw === null) return fallback;
+  const value = Number(raw);
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+export const config = {
+  /** Height ÷ width of the printed sheet (A4 portrait). */
+  sheetAspect: 297 / 210,
+
+  /** Never render with more pixels per CSS pixel than this (iPhones report 3). */
+  maxPixelRatio: 2,
+
+  tracking: {
+    /** MindAR's smoothing filter. Lower cuts jitter when still (MindAR default 0.001). ?mincf= */
+    filterMinCF: numberParam('mincf', 0.0005, 0.000001, 1),
+    /** Higher cuts lag when moving (MindAR default 1000). ?beta= */
+    filterBeta: numberParam('beta', 1000, 0, 100000),
+    /** Frames the sheet must be seen before it counts as found (MindAR default 5). */
+    warmupTolerance: 3,
+    /** Frames the sheet may be missing before it counts as lost (MindAR default 5). */
+    missTolerance: 6,
+  },
+
+  /** How quickly the shown map catches up with the tracked sheet, per second. Lower is smoother, higher is snappier. ?smooth= */
+  followRate: numberParam('smooth', 14, 1, 60),
+
+  /**
+   * 0: the map stays fixed on the paper and the reader can walk around it.
+   * 1: the map turns to face the phone. In between: a partial turn. ?face=
+   */
+  followStrength: numberParam('face', 0, 0, 1),
+
+  /** After the sheet is lost, the map holds still this long before fading out (ms). */
+  lostHoldMs: 500,
+
+  /** If the camera is open but tracking has not started after this long, give up (ms). */
+  startTimeoutMs: 30_000,
+
+  /** A tap moves at most this far (px) and lasts at most this long (ms); anything else is a drag. */
+  tap: { maxMove: 10, maxMs: 300 },
+};
+
+/** ?debug draws the sheet's outline, the axes and the map's allowed space. */
+export const debug = params.has('debug');

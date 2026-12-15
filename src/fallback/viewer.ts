@@ -1,0 +1,227 @@
+// The no-camera view: the same map on a virtual copy of the printed sheet, turned
+// by dragging. Used when the reader taps "View without camera", when AR cannot
+// start, and with ?preview while designing the map. It never loads MindAR.
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import paperUrl from '../assets/sheet/paper.jpg?url';
+import { config, debug } from '../config';
+import type { MapModule } from '../stage/map-contract';
+import { addDebugHelpers, addLights } from '../stage/space';
+import { TapDetector } from '../stage/tap';
+
+export interface PreviewEvents {
+  /** A tap on the view: the id of the node it hit, or null. */
+  onTap(id: string | null): void;
+  /** The reader started turning the view (the first time only). */
+  onFirstDrag(): void;
+}
+
+const LOOK_AT = new THREE.Vector3(0, 0.3, 0); // a little below the map's centre, so the sheet stays in view
+const FIT_RADIUS = 0.75; // keep a sphere this big around LOOK_AT in view
+const IDLE_RESUME_MS = 4000; // the slow spin resumes this long after the last drag
+
+/** A soft shadow under the sheet, drawn once. */
+function shadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const g = canvas.getContext('2d');
+  if (g) {
+    const gradient = g.createRadialGradient(32, 32, 8, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(0,0,0,0.55)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gradient;
+    g.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+export class PreviewViewer {
+  private readonly container: HTMLElement;
+  private readonly events: PreviewEvents;
+  /** The renderer the map is drawn with. */
+  readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05, 30);
+  private readonly controls: OrbitControls;
+  private readonly tap: TapDetector;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly resizeObserver: ResizeObserver;
+  private readonly reducedMotion: boolean;
+  private map: MapModule | null = null;
+  private dragged = false;
+  private hovered: string | null = null;
+  private readonly pointer = new THREE.Vector2();
+  private pointerMoved = false;
+  private idleTimer = 0;
+  private lastFrame: number | null = null;
+  private time = 0;
+  private stopped = false;
+
+  constructor(container: HTMLElement, events: PreviewEvents, reducedMotion: boolean) {
+    this.container = container;
+    this.events = events;
+    this.reducedMotion = reducedMotion;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.maxPixelRatio));
+    this.renderer.domElement.className = 'stage-canvas';
+    container.append(this.renderer.domElement);
+
+    // The virtual sheet, lying flat in map space: 1 unit wide, origin at its centre.
+    const paperTexture = new THREE.TextureLoader().load(paperUrl);
+    paperTexture.colorSpace = THREE.SRGBColorSpace;
+    paperTexture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const paper = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, config.sheetAspect),
+      new THREE.MeshBasicMaterial({ map: paperTexture, color: 0xf2f2f2 }),
+    );
+    paper.rotation.x = -Math.PI / 2;
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, config.sheetAspect * 1.35),
+      new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = -0.002;
+    this.scene.add(shadow, paper);
+    addLights(this.scene);
+    if (debug) addDebugHelpers(this.scene);
+
+    // Start from the reader's side of the sheet (its bottom edge), looking down at about 35 degrees.
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.copy(LOOK_AT);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.enablePan = false;
+    this.controls.rotateSpeed = 0.8;
+    this.controls.minPolarAngle = 0.12 * Math.PI;
+    this.controls.maxPolarAngle = 0.46 * Math.PI; // never under the paper
+    this.controls.autoRotate = !reducedMotion;
+    this.controls.autoRotateSpeed = 0.6;
+    this.controls.addEventListener('start', this.handleDragStart);
+    this.controls.addEventListener('end', this.handleDragEnd);
+
+    this.tap = new TapDetector(this.renderer.domElement, this.handleTap);
+    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('pointerleave', this.handlePointerLeave);
+    this.resizeObserver = new ResizeObserver(() => this.fit(false));
+    this.resizeObserver.observe(container);
+    this.fit(true);
+  }
+
+  /** Hands the map to the viewer, which shows it at once and disposes of it in stop(). */
+  attach(map: MapModule): void {
+    this.map = map;
+    this.scene.add(map.root);
+  }
+
+  start(): void {
+    this.map?.show(true);
+    this.renderer.setAnimationLoop(this.frame);
+  }
+
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    window.clearTimeout(this.idleTimer);
+    this.renderer.setAnimationLoop(null);
+    this.resizeObserver.disconnect();
+    this.tap.dispose();
+    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('pointerleave', this.handlePointerLeave);
+    this.controls.dispose();
+    this.map?.dispose();
+    this.map = null;
+    this.scene.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const material = mesh.material as THREE.MeshBasicMaterial | undefined;
+      material?.map?.dispose();
+      material?.dispose();
+    });
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+
+  // --- internals ---
+
+  /** Sizes the canvas to the container; on first use, also sets the distance so the whole map fits. */
+  private fit(initial: boolean): void {
+    const width = this.container.clientWidth || window.innerWidth;
+    const height = this.container.clientHeight || window.innerHeight;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+
+    const vertical = THREE.MathUtils.degToRad(this.camera.fov);
+    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
+    const distance = FIT_RADIUS / Math.sin(Math.min(vertical, horizontal) / 2);
+    this.controls.minDistance = distance * 0.45;
+    this.controls.maxDistance = distance * 1.6;
+    if (initial) {
+      const polar = THREE.MathUtils.degToRad(55);
+      this.camera.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(LOOK_AT);
+      this.controls.update();
+    }
+  }
+
+  private readonly handleDragStart = (): void => {
+    window.clearTimeout(this.idleTimer);
+    this.controls.autoRotate = false;
+    if (!this.dragged) {
+      this.dragged = true;
+      this.events.onFirstDrag();
+    }
+  };
+
+  private readonly handleDragEnd = (): void => {
+    if (this.reducedMotion) return;
+    window.clearTimeout(this.idleTimer);
+    this.idleTimer = window.setTimeout(() => {
+      this.controls.autoRotate = true;
+    }, IDLE_RESUME_MS);
+  };
+
+  /** Desktop only: remember where the mouse is; the frame loop asks the map what is under it. */
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse' || event.buttons !== 0) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    this.pointerMoved = true;
+  };
+
+  private readonly handlePointerLeave = (): void => {
+    this.pointerMoved = false;
+    this.setHovered(null);
+  };
+
+  private setHovered(id: string | null): void {
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.map?.hover?.(id);
+    this.renderer.domElement.style.cursor = id ? 'pointer' : '';
+  }
+
+  private readonly handleTap = (ndc: THREE.Vector2): void => {
+    if (!this.map) return;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    this.events.onTap(this.map.pick(this.raycaster));
+  };
+
+  private readonly frame = (now: number): void => {
+    const seconds = now / 1000;
+    const dt = this.lastFrame === null ? 0 : Math.min(0.1, Math.max(0, seconds - this.lastFrame));
+    this.lastFrame = seconds;
+    this.time += dt;
+    this.controls.update(dt);
+    if (this.pointerMoved && this.map) {
+      this.pointerMoved = false; // at most one hover test per frame
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      this.setHovered(this.map.pick(this.raycaster));
+    }
+    this.map?.update({ dt, time: this.time, camera: this.camera });
+    this.renderer.render(this.scene, this.camera);
+  };
+}

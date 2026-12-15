@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Target lab · AR CV</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 14px/1.5 system-ui, -apple-system, sans-serif;
+        background: #f5f5f7;
+        color: #1d1d1f;
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 20px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: #6e6e73;
+      }
+      button {
+        font: inherit;
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: 1px solid #c7c7cc;
+        background: #fff;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      pre {
+        background: #fff;
+        border-radius: 10px;
+        padding: 12px;
+        white-space: pre-wrap;
+        font-size: 12px;
+      }
+      #views {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 10px;
+      }
+      figure {
+        margin: 0;
+        background: #fff;
+        border-radius: 10px;
+        padding: 6px;
+        font-size: 11px;
+      }
+      figure canvas {
+        width: 100%;
+        display: block;
+        border-radius: 6px;
+      }
+      .ok {
+        color: #1a7f37;
+      }
+      .bad {
+        color: #c62828;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tracking target lab</h1>
+      <p>
+        Dev tool, not part of the site. Compiles <code>src/assets/sheet/sheet.png</code> into a MindAR
+        target, tests it against simulated phone-camera views, then saves it as
+        <code>src/assets/sheet/sheet.mind</code>. Add <code>?auto</code> to run everything on load.
+      </p>
+      <p>
+        <button id="compile">1. Compile</button>
+        <button id="test" disabled>2. Test views</button>
+        <button id="save" disabled>3. Save sheet.mind</button>
+      </p>
+      <pre id="log"></pre>
+      <div id="views"></div>
+    </main>
+    <script type="module" src="./target-lab.ts"></script>
+  </body>
+</html>

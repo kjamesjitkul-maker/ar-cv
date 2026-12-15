@@ -1,0 +1,375 @@
+// The AR view. MindAR opens the rear camera and tracks the printed sheet; this
+// class pins the map to the sheet, smooths the movement on top of MindAR's own
+// filter, holds the map still for a moment when the sheet is lost, and turns
+// taps into map picks.
+
+import * as THREE from 'three';
+import { MindARThree, type MindARThreeAnchor } from 'mind-ar/dist/mindar-image-three.prod.js';
+import targetUrl from '../assets/sheet/sheet.mind?url';
+import { config, debug } from '../config';
+import type { MapModule } from '../stage/map-contract';
+import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
+import { TapDetector } from '../stage/tap';
+
+/** Why AR could not start: the app picks its message and sends the reader to the no-camera view. */
+export type ArProblem = 'denied' | 'no-camera' | 'unsupported' | 'engine';
+
+export class ArStartError extends Error {
+  readonly problem: ArProblem;
+
+  constructor(problem: ArProblem, message: string) {
+    super(message);
+    this.name = 'ArStartError';
+    this.problem = problem;
+  }
+}
+
+export interface ArEvents {
+  /** The reader allowed the camera and it is open; the tracking engine is warming up. */
+  onCameraOpen(): void;
+  /** The camera stopped on its own (another app took it, or the system ended it). */
+  onCameraEnded(): void;
+  /** The sheet was found and the map is showing. */
+  onFound(): void;
+  /** The sheet has been out of view for config.lostHoldMs; the map is fading out. */
+  onLost(): void;
+  /** A tap on the view: the id of the node it hit, or null. */
+  onTap(id: string | null): void;
+}
+
+let targetRequest: Promise<string> | null = null;
+
+/**
+ * Downloads the compiled target once and keeps it as an object URL. MindAR's start()
+ * hangs for ever if the target fails to load, so it only ever gets a file that is
+ * already here and has been checked.
+ */
+export function loadTarget(): Promise<string> {
+  if (!targetRequest) {
+    const request = fetchTarget();
+    request.catch(() => {
+      if (targetRequest === request) targetRequest = null; // let a later attempt retry
+    });
+    targetRequest = request;
+  }
+  return targetRequest;
+}
+
+async function fetchTarget(): Promise<string> {
+  const response = await fetch(targetUrl);
+  if (!response.ok) throw new Error(`The tracking file did not load (HTTP ${response.status}).`);
+  // A wrong path is answered with the web page itself and status 200 by Vite, so check what came back.
+  if ((response.headers.get('content-type') ?? '').includes('text/html')) {
+    throw new Error('The tracking file address returned a web page.');
+  }
+  const blob = await response.blob();
+  const first = new Uint8Array(await blob.slice(0, 1).arrayBuffer())[0];
+  const looksCompiled = first !== undefined && ((first >= 0x80 && first <= 0x8f) || first === 0xde || first === 0xdf);
+  if (!looksCompiled) throw new Error('The tracking file is not a compiled .mind file.');
+  return URL.createObjectURL(blob);
+}
+
+function cameraErrorName(error: unknown): string {
+  return error instanceof Error || error instanceof DOMException ? error.name : '';
+}
+
+function toStartError(error: unknown, cameraError: unknown): ArStartError {
+  if (error instanceof ArStartError) return error;
+  if (cameraError !== null) {
+    const name = cameraErrorName(cameraError);
+    if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
+      return new ArStartError('denied', 'Camera access was not allowed.');
+    }
+    return new ArStartError('no-camera', `The camera could not be opened (${name || 'unknown error'}).`);
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return new ArStartError('engine', `The tracking engine did not start: ${message}`);
+}
+
+export class ArSession {
+  private readonly container: HTMLElement;
+  private readonly events: ArEvents;
+  private readonly mindar: MindARThree;
+  private readonly anchor: MindARThreeAnchor;
+  /** Follows the tracked sheet, smoothed. */
+  private readonly display = new THREE.Group();
+  /** Map space: origin at the sheet's centre, +Y up out of the paper. */
+  private readonly space = mapSpaceForAnchor();
+  /** Turns the map towards the phone when config.followStrength > 0. */
+  private readonly facing = new THREE.Group();
+  /** ?debug helpers, shown only while MindAR reports the sheet as tracked. */
+  private readonly debugGroup: THREE.Group | null = null;
+  private readonly raycaster = new THREE.Raycaster();
+  private tap: TapDetector | null = null;
+  private map: MapModule | null = null;
+  private stream: MediaStream | null = null;
+
+  private started = false;
+  private stopped = false;
+  private shown = false;
+  private everShown = false;
+  private lostTimer = 0;
+  private snapNext = true;
+  private lastFrame: number | null = null;
+  private time = 0;
+  private facingAngle = 0;
+
+  // Scratch objects, so a frame allocates nothing
+  private readonly targetPosition = new THREE.Vector3();
+  private readonly targetQuaternion = new THREE.Quaternion();
+  private readonly targetScale = new THREE.Vector3();
+  private readonly position = new THREE.Vector3();
+  private readonly quaternion = new THREE.Quaternion();
+  private readonly scale = new THREE.Vector3(1, 1, 1);
+  private readonly cameraInMap = new THREE.Vector3();
+
+  /** targetSrc: the object URL from loadTarget(). */
+  constructor(container: HTMLElement, targetSrc: string, events: ArEvents) {
+    this.container = container;
+    this.events = events;
+    this.mindar = new MindARThree({
+      container,
+      imageTargetSrc: targetSrc,
+      maxTrack: 1,
+      uiLoading: 'no',
+      uiScanning: 'no',
+      uiError: 'no',
+      filterMinCF: config.tracking.filterMinCF,
+      filterBeta: config.tracking.filterBeta,
+      warmupTolerance: config.tracking.warmupTolerance,
+      missTolerance: config.tracking.missTolerance,
+    });
+    // MindAR renders at the full device pixel ratio (3 on recent iPhones); 2 looks the same and costs far less.
+    this.mindar.renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.maxPixelRatio));
+    // MindAR always adds a CSS3D layer on top of the canvas. It is unused, and would catch taps.
+    this.mindar.cssRenderer.domElement.style.display = 'none';
+
+    this.anchor = this.mindar.addAnchor(0);
+    this.anchor.onTargetFound = () => this.found();
+    this.anchor.onTargetLost = () => this.lost();
+
+    this.display.matrixAutoUpdate = false;
+    this.display.visible = false; // until the sheet is first found
+    this.space.add(this.facing);
+    addLights(this.space);
+    if (debug) {
+      this.debugGroup = new THREE.Group();
+      addDebugHelpers(this.debugGroup);
+      this.space.add(this.debugGroup);
+    }
+    this.display.add(this.space);
+    this.mindar.scene.add(this.display);
+  }
+
+  /** The renderer the map is drawn with. */
+  get renderer(): THREE.WebGLRenderer {
+    return this.mindar.renderer;
+  }
+
+  /** Is the sheet tracked right now (MindAR's raw state, without the hold)? */
+  get tracking(): boolean {
+    return this.anchor.visible;
+  }
+
+  /** Hands the map to the session, which places it on the sheet and disposes of it in stop(). */
+  attach(map: MapModule): void {
+    this.map = map;
+    this.facing.add(map.root);
+  }
+
+  /**
+   * Opens the camera (the browser asks for permission here) and starts tracking.
+   * Rejects with an ArStartError. Must be called from a tap, so iOS allows the camera.
+   */
+  async start(): Promise<void> {
+    const media = navigator.mediaDevices as MediaDevices | undefined;
+    if (!window.isSecureContext || !media || typeof media.getUserMedia !== 'function') {
+      throw new ArStartError('unsupported', 'This browser cannot open the camera on this page.');
+    }
+
+    // MindAR swallows the reason the camera failed to open, so listen in on getUserMedia.
+    // The 30 s watchdog starts once the camera is open, so a slow answer to the permission prompt is fine.
+    const hadOwn = Object.hasOwn(media, 'getUserMedia');
+    const previous = media.getUserMedia;
+    let cameraError: unknown = null;
+    let watchdog = 0;
+    let failStart: (reason: Error) => void = () => {};
+    const startFailed = new Promise<never>((_, reject) => {
+      failStart = reject;
+    });
+    startFailed.catch(() => {}); // a late failure after start() settled must not be reported as unhandled
+
+    media.getUserMedia = async (constraints?: MediaStreamConstraints): Promise<MediaStream> => {
+      try {
+        const stream = await previous.call(media, constraints);
+        if (this.stopped) {
+          // Closed while the permission prompt was up: hand the camera straight back.
+          stream.getTracks().forEach((track) => track.stop());
+          throw new DOMException('The AR view was closed.', 'AbortError');
+        }
+        this.stream = stream;
+        for (const track of stream.getVideoTracks()) {
+          // 'ended' fires only when the system ends the track, not when stop() is called.
+          track.addEventListener('ended', () => {
+            if (!this.stopped) this.events.onCameraEnded();
+          });
+        }
+        this.events.onCameraOpen();
+        watchdog = window.setTimeout(
+          () => failStart(new Error(`tracking had not started after ${config.startTimeoutMs / 1000} s`)),
+          config.startTimeoutMs,
+        );
+        return stream;
+      } catch (error) {
+        cameraError = error;
+        throw error;
+      }
+    };
+    // MindAR runs part of its start-up in a promise nobody waits on, so a GPU error there
+    // (MindAR issue #581) only shows up as an unhandled rejection.
+    const onUnhandled = (event: PromiseRejectionEvent): void => {
+      failStart(event.reason instanceof Error ? event.reason : new Error(String(event.reason)));
+    };
+    window.addEventListener('unhandledrejection', onUnhandled);
+
+    try {
+      await Promise.race([this.mindar.start(), startFailed]);
+    } catch (error) {
+      this.releaseCamera();
+      this.stopController();
+      throw toStartError(error, cameraError);
+    } finally {
+      window.clearTimeout(watchdog);
+      window.removeEventListener('unhandledrejection', onUnhandled);
+      if (hadOwn) media.getUserMedia = previous;
+      else Reflect.deleteProperty(media, 'getUserMedia');
+    }
+
+    this.started = true;
+    if (this.stopped) {
+      this.stopEngine(); // closed while starting: stop() left this part to now
+      return;
+    }
+    this.tap = new TapDetector(this.container, this.handleTap);
+    this.mindar.renderer.setAnimationLoop(this.frame);
+  }
+
+  /** Stops the camera and tracking and frees everything, the map included. Safe to call at any time. */
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    window.clearTimeout(this.lostTimer);
+    this.tap?.dispose();
+    this.tap = null;
+    const renderer = this.mindar.renderer;
+    renderer.setAnimationLoop(null);
+    // MindAR's stop() throws until its start() has finished; if it is still starting, start() calls this when it returns.
+    if (this.started) this.stopEngine();
+    this.releaseCamera();
+    this.map?.dispose();
+    this.map = null;
+    renderer.dispose();
+    renderer.forceContextLoss(); // iOS allows only a few WebGL contexts per page
+    this.container.replaceChildren();
+  }
+
+  // --- internals ---
+
+  private stopEngine(): void {
+    try {
+      this.mindar.stop();
+    } catch (error) {
+      console.warn('[AR] stop', error);
+    }
+    this.stopController();
+  }
+
+  /** MindAR's own clean-up leaves its worker running. */
+  private stopController(): void {
+    const controller = this.mindar.controller;
+    if (!controller) return;
+    controller.stopProcessVideo();
+    controller.worker.terminate();
+  }
+
+  private releaseCamera(): void {
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+  }
+
+  private found(): void {
+    window.clearTimeout(this.lostTimer);
+    this.lostTimer = 0;
+    if (!this.shown) {
+      this.shown = true;
+      this.snapNext = true; // jump straight to the sheet instead of gliding in from where it was lost
+      this.display.visible = true;
+      this.map?.show(!this.everShown);
+      this.everShown = true;
+    }
+    this.events.onFound();
+  }
+
+  private lost(): void {
+    window.clearTimeout(this.lostTimer);
+    this.lostTimer = window.setTimeout(() => {
+      this.lostTimer = 0;
+      this.shown = false;
+      this.map?.hide();
+      this.events.onLost();
+    }, config.lostHoldMs);
+  }
+
+  private readonly handleTap = (ndc: THREE.Vector2): void => {
+    if (!this.map || !this.shown) {
+      this.events.onTap(null);
+      return;
+    }
+    this.raycaster.setFromCamera(ndc, this.mindar.camera);
+    this.events.onTap(this.map.pick(this.raycaster));
+  };
+
+  private readonly frame = (now: number): void => {
+    const seconds = now / 1000;
+    const dt = this.lastFrame === null ? 0 : Math.min(0.1, Math.max(0, seconds - this.lastFrame));
+    this.lastFrame = seconds;
+    this.time += dt;
+
+    const tracking = this.anchor.visible;
+    if (this.debugGroup) this.debugGroup.visible = tracking;
+    if (tracking) {
+      // Ease the shown pose towards the tracked one, so the map glides instead of jittering.
+      this.anchor.group.matrix.decompose(this.targetPosition, this.targetQuaternion, this.targetScale);
+      if (this.snapNext) {
+        this.position.copy(this.targetPosition);
+        this.quaternion.copy(this.targetQuaternion);
+        this.scale.copy(this.targetScale);
+        this.snapNext = false;
+      } else {
+        const k = 1 - Math.exp(-config.followRate * dt);
+        this.position.lerp(this.targetPosition, k);
+        this.quaternion.slerp(this.targetQuaternion, k);
+        this.scale.lerp(this.targetScale, k);
+      }
+      this.display.matrix.compose(this.position, this.quaternion, this.scale);
+      this.display.matrixWorldNeedsUpdate = true;
+    }
+    this.updateFacing(dt);
+
+    this.map?.update({ dt, time: this.time, camera: this.mindar.camera });
+    this.mindar.renderer.render(this.mindar.scene, this.mindar.camera);
+  };
+
+  /** config.followStrength: 0 keeps the map fixed on the paper, 1 turns it to face the phone. */
+  private updateFacing(dt: number): void {
+    const strength = config.followStrength;
+    if (strength <= 0) return;
+    this.space.updateWorldMatrix(true, false);
+    this.cameraInMap.setFromMatrixPosition(this.mindar.camera.matrixWorld);
+    this.space.worldToLocal(this.cameraInMap);
+    const target = Math.atan2(this.cameraInMap.x, this.cameraInMap.z) * strength;
+    const delta = Math.atan2(Math.sin(target - this.facingAngle), Math.cos(target - this.facingAngle));
+    this.facingAngle += delta * (1 - Math.exp(-config.followRate * dt));
+    this.facing.rotation.y = this.facingAngle;
+  }
+}

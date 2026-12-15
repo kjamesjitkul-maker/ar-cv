@@ -6,9 +6,35 @@ Built with Vite + TypeScript, three.js and MindAR, and hosted on GitHub Pages: h
 
 ## Status
 
-Phase 0 (set-up): a check page that confirms the deploy works and that a phone can run the AR parts. The camera is not used yet.
+Phase 1: the whole AR pipeline works end to end with a placeholder 3D map. Scan the QR code on the printed sheet, tap **Start AR**, point the phone at the sheet, and the map grows out of the paper. Taps open placeholder cards. Without a camera, the same map shows on a virtual sheet.
 
-The page checks, in order: HTTPS, the camera API, WebGL, loading three.js, rendering speed, loading MindAR, and one run of MindAR's tracking engine on a generated test image.
+The real 3D map is designed separately from `docs/map-design-brief.md` and plugs in as described in `docs/map-export.md`. The printed sheet and its tracking target are rebuilt as described in `docs/make-target.md`.
+
+### Address bar switches
+
+| Switch | What it does |
+| --- | --- |
+| `?preview` | Opens the no-camera view straight away |
+| `?debug` | Draws the sheet outline, the axes and the map's allowed space, and shows frame rate and draw calls |
+| `?check` | The diagnostics page from Phase 0: HTTPS, camera API, WebGL, three.js, rendering speed, MindAR and its tracking engine |
+| `?mincf=` `?beta=` | MindAR's smoothing filter (defaults 0.0005 and 1000) |
+| `?smooth=` | How quickly the map follows the tracked sheet, per second (default 14) |
+| `?face=` | 0 keeps the map fixed on the paper (default), 1 turns it to face the phone |
+| `?fakecam` | `npm run dev` only: a simulated camera filming the sheet; `?fakecam=denied` and `?fakecam=none` simulate a refused or missing camera |
+
+### Code map
+
+| Path | What it is |
+| --- | --- |
+| `src/main.ts`, `src/app.ts` | Start-up, the landing card, switching views, cards and history |
+| `src/ar/session.ts` | The AR view: MindAR, smoothing, sheet found and lost, taps |
+| `src/fallback/viewer.ts` | The no-camera view |
+| `src/stage/map-contract.ts` | The interface between the app and the 3D map |
+| `src/map/` | The 3D map (a placeholder for now) |
+| `src/ui/` | The HTML card and messages |
+| `src/config.ts` | Every tunable number |
+| `tools/sheet/make-sheet.swift` | Makes the printable sheet (macOS) |
+| `tools/target-lab.html` | Compiles and stress-tests the tracking target (dev server only) |
 
 ## Run it locally
 
@@ -22,7 +48,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build.
+`npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build. `npm run sheet` makes the printable sheet (see `docs/make-target.md`).
 
 ## Deploys
 
@@ -46,4 +72,4 @@ The build prints three expected warnings that `fs`, `buffer` and `util` were "ex
 
 ## Known risk
 
-[MindAR issue #581](https://github.com/hiukim/mind-ar-js/issues/581) reports MindAR 1.2.5 failing on iOS 27 with "Failed to link vertex and fragment shaders". The tracking engine row on the Phase 0 page shows whether a phone is affected.
+[MindAR issue #581](https://github.com/hiukim/mind-ar-js/issues/581) reports MindAR 1.2.5 failing on iOS 27 with "Failed to link vertex and fragment shaders". The tracking engine row on the `?check` page shows whether a phone is affected. If the engine fails to start, the app falls back to the no-camera view.
