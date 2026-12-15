@@ -1,306 +1,217 @@
-// Placeholder 3D map. It proves the AR pipeline end to end: a stem rising from
-// the paper, a centre disc, twelve nodes, lines, and the grow-in, fade, idle,
-// focus and tap behaviour the app expects.
+// The 3D map: the photo in the middle, the CV's items around it as liquid-glass bubbles, thin lines
+// between them, all grown out of the printed sheet. Design: docs/map-design-brief.md. Interface:
+// src/stage/map-contract.ts. Design notes: NOTES.md. Every tunable number: config.ts.
 //
-// The real map is designed in a separate session (docs/map-design-brief.md) and
-// replaces this whole folder (docs/map-export.md). Like the real one, this file
-// imports only three and ../stage/map-contract.
+// Parts (draw calls): one sprite per bubble and one for the photo with its name label (1 + n), the
+// lines and the stem (1), the shadows and glow on the paper (1), and the ripple during the grow-in
+// only (1). 15 with 12 nodes. Tap targets are invisible spheres worked out in pick(), never drawn.
 
 import * as THREE from 'three';
+import { CENTRE_ID, type CreateMap, type MapContext, type MapFrame, type MapModule } from '../stage/map-contract';
+import { CENTRE, DEPTH, FOCUS, GROUND, GROW, HIT, HOVER, LINES, MOTION, PREVIEW_IMAGE_WAIT_MS, SPACE } from './config';
 import {
-  CENTRE_ID,
-  type CreateMap,
-  type MapCategory,
-  type MapContext,
-  type MapFrame,
-  type MapModule,
-} from '../stage/map-contract';
+  freeArt,
+  loadImage,
+  makeBlobTexture,
+  makeBubbleArt,
+  makePhotoArt,
+  makeRingTexture,
+  type BubbleArt,
+  type GlassArt,
+  type PhotoArt,
+} from './glass';
+import { Ground } from './ground';
+import { homePosition } from './layout';
+import { Spring, clamp01, easeInOutSine, easeOutBack, easeOutCubic, lerp, progress, smoothstep } from './motion';
+import { Threads } from './threads';
 
-// Sizes in sheet widths (1 = the printed sheet's width).
-const CENTRE_Y = 0.4; // the centre floats this high above the paper
-const SPREAD_XZ = 0.42; // radius of the flattened sphere the nodes sit on
-const SPREAD_Y = 0.17; // its half-height, so the lowest node is about 0.25 above the paper
-const CENTRE_RADIUS = 0.11; // the centre disc is 0.22 across
-const NODE_RADIUS = 0.04;
-const HIT_RADIUS = 0.075; // invisible tap target around each node
-
-const TURN_SECONDS = 90; // idle spin: one turn per 90 s
-const BOB = 0.008; // idle bob height
-
-const TINTS: Record<MapCategory, number> = {
-  work: 0x7fb2ff,
-  research: 0x9be7c4,
-  founder: 0xffc46b,
-  education: 0xc6a8ff,
-  extra: 0xff9fb3,
-};
-
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
-const easeOutBack = (t: number): number => {
-  const c = 1.70158;
-  return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
-};
-/** Progress from 0 to 1 of a step that starts at `start` and lasts `length` seconds. */
-const step = (time: number, start: number, length: number): number => clamp01((time - start) / length);
-
-function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('2D canvas is not available');
-  return [canvas, context];
+/** What the photo and the bubbles share: a sprite showing drawn glass, and its animation state. */
+interface Item {
+  readonly id: string;
+  readonly art: GlassArt;
+  readonly sprite: THREE.Sprite;
+  readonly material: THREE.SpriteMaterial;
+  /** Resting position, in cloud space (the cloud's origin is the photo's resting centre). */
+  readonly home: THREE.Vector3;
+  /** This frame's position, in cloud space and in map space. */
+  readonly position: THREE.Vector3;
+  readonly mapPosition: THREE.Vector3;
+  /** Radius of its invisible tap sphere at scale 1, before the spare. */
+  readonly reach: number;
+  /** Eased 0 to 1: tapped (card open), dimmed (another card open), under the mouse. */
+  readonly focus: Spring;
+  readonly dim: Spring;
+  readonly hover: Spring;
+  /** 0 until the grow-in brings it in, then 1. */
+  appear: number;
+  /** This frame's scale and opacity. */
+  scale: number;
+  opacity: number;
 }
 
-function textureFrom(canvas: HTMLCanvasElement): THREE.CanvasTexture {
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+interface Photo extends Item {
+  readonly art: PhotoArt;
 }
 
-/** The centre disc: a frosted circle with a simple person glyph, until the real photo arrives. */
-function drawCentre(): THREE.CanvasTexture {
-  const size = 512;
-  const [canvas, g] = makeCanvas(size, size);
-  const c = size / 2;
-  const fill = g.createRadialGradient(c * 0.7, c * 0.6, 10, c, c, c);
-  fill.addColorStop(0, 'rgba(255,255,255,0.95)');
-  fill.addColorStop(1, 'rgba(214,222,236,0.92)');
-  g.fillStyle = fill;
-  g.beginPath();
-  g.arc(c, c, c - 6, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = 'rgba(70,82,104,0.85)';
-  g.beginPath();
-  g.arc(c, c * 0.78, c * 0.26, 0, Math.PI * 2); // head
-  g.fill();
-  g.beginPath();
-  g.ellipse(c, c * 1.52, c * 0.48, c * 0.42, 0, Math.PI, 0); // shoulders
-  g.fill();
-  g.lineWidth = 10;
-  g.strokeStyle = 'rgba(255,255,255,0.9)';
-  g.beginPath();
-  g.arc(c, c, c - 8, 0, Math.PI * 2);
-  g.stroke();
-  return textureFrom(canvas);
+interface Bubble extends Item {
+  readonly art: BubbleArt;
+  /** Its place in CV order. */
+  readonly index: number;
+  readonly bobPhase: number;
+  readonly bobRate: number;
+  /** This frame's depth cue: 0 level with the photo or nearer the camera, 1 furthest behind. */
+  far: number;
 }
 
-/** A label pill, drawn once at double resolution. Returns the texture and its width ÷ height. */
-function drawLabel(text: string, bold: boolean): [THREE.CanvasTexture, number] {
-  const fontSize = 44;
-  const font = `${bold ? 600 : 500} ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-  const [, probe] = makeCanvas(8, 8);
-  probe.font = font;
-  const textWidth = Math.ceil(probe.measureText(text).width);
-  const height = 76;
-  const width = textWidth + 56;
-  const [canvas, g] = makeCanvas(width, height);
-  g.fillStyle = 'rgba(24,28,36,0.62)';
-  g.beginPath();
-  g.roundRect(2, 2, width - 4, height - 4, (height - 4) / 2);
-  g.fill();
-  g.strokeStyle = 'rgba(255,255,255,0.5)';
-  g.lineWidth = 2;
-  g.stroke();
-  g.font = font;
-  g.fillStyle = '#ffffff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, width / 2, height / 2 + 2);
-  return [textureFrom(canvas), width / height];
-}
+const TAU = Math.PI * 2;
 
-/**
- * Hangs a label sprite under its parent on screen, whatever the viewing angle: the
- * sprite stays at the parent's centre and its anchor moves to above its top edge.
- * An offset in 3D (lower y) would slide behind the parent when seen from above.
- */
-function hangBelow(label: THREE.Sprite, gap: number, height: number): void {
-  label.center.set(0.5, 1 + gap / height);
-  label.frustumCulled = false; // its culling sphere no longer covers where it is drawn
-}
-
-interface FadeEntry {
-  material: THREE.Material;
-  base: number;
-}
-
-interface NodePart {
-  id: string;
-  home: THREE.Vector3; // resting position, before the bob
-  group: THREE.Group; // moved and scaled by the animations
-  ball: THREE.Mesh;
-  label: THREE.Sprite;
-  hit: THREE.Mesh;
-  phase: number; // bob phase
-  focus: number; // eased 0..1 towards "focused"
-  hover: number; // eased 0..1 towards "under the mouse"
-  dim: number; // eased 0..1 towards "dimmed"
-}
-
-class PlaceholderMap implements MapModule {
+class GlassMap implements MapModule {
   readonly root = new THREE.Group();
 
+  private readonly renderer: THREE.WebGLRenderer;
   private readonly reducedMotion: boolean;
-  private readonly cloud = new THREE.Group(); // spins slowly; holds the centre, nodes and lines
-  private readonly stem: THREE.Mesh;
-  private readonly footRing: THREE.Mesh;
+  /** Everything the map draws. Hidden once faded out, so it costs nothing then. */
+  private readonly stage = new THREE.Group();
+  /** The photo and the bubbles, centred on the photo: it spins, and shrinks a little while a card is open. */
+  private readonly cloud = new THREE.Group();
+  private readonly photo: Photo;
+  private readonly bubbles: Bubble[] = [];
+  /** The photo, then the bubbles. */
+  private readonly items: Item[] = [];
+  private readonly threads: Threads;
+  private readonly ground: Ground;
   private readonly ripple: THREE.Mesh;
-  private readonly centre = new THREE.Group();
-  private readonly centreDisc: THREE.Mesh;
-  private readonly centreHit: THREE.Mesh;
-  private readonly lines: THREE.LineSegments;
-  private readonly linePositions: Float32Array;
-  private readonly nodes: NodePart[] = [];
-  private readonly hits: THREE.Object3D[] = [];
-  private readonly fades: FadeEntry[] = [];
-  private readonly lineMaterial: THREE.LineBasicMaterial;
   private readonly rippleMaterial: THREE.MeshBasicMaterial;
+  private readonly blobTexture: THREE.CanvasTexture;
+  private readonly ringTexture: THREE.CanvasTexture;
+  private readonly imagesLoaded: Promise<unknown>;
+  /** Seconds the full grow-in takes with this many nodes. */
+  private readonly growLength: number;
+  private readonly stagger: number;
 
   // Animation state
-  private mode: 'hidden' | 'growing' | 'shown' | 'fading-in' | 'fading-out' = 'hidden';
-  private modeTime = 0; // seconds in the current mode
-  private opacity = 0; // overall fade, 0..1
+  private fade = 0; // 0 faded out, 1 shown: moves linearly in time and is eased where used
+  private fadeTarget = 0;
+  private growTime = -1; // seconds into the first appearance, -1 before it
+  private spin = 0;
+  private readonly spinSpeed = new Spring(1);
+  private readonly zoom = new Spring(1);
   private focusedId: string | null = null;
   private hoveredId: string | null = null;
-  private spin = 0;
+  private warmedUp = false;
+  private disposed = false;
 
-  // Scratch objects, so update() allocates nothing
-  private readonly cameraPosition = new THREE.Vector3();
-  private readonly hitList: THREE.Intersection[] = [];
+  // Scratch objects, so update() and pick() allocate nothing
+  private readonly camera = new THREE.Vector3(); // camera position, map space
+  private readonly cameraInCloud = new THREE.Vector3();
+  private readonly right = new THREE.Vector3(); // the camera's right and up directions, map space
+  private readonly up = new THREE.Vector3();
+  private readonly quaternion = new THREE.Quaternion();
+  private readonly rootQuaternion = new THREE.Quaternion();
+  private readonly cloudInverse = new THREE.Matrix4();
+  private readonly screen = new THREE.Vector2();
+  private readonly sphere = new THREE.Sphere();
+  private readonly a = new THREE.Vector3();
+  private readonly b = new THREE.Vector3();
+  private readonly c = new THREE.Vector3();
+  private readonly d = new THREE.Vector3();
+  private readonly e = new THREE.Vector3();
+  private screenX = 0;
+  private screenY = 0;
 
   constructor(context: MapContext) {
+    this.renderer = context.renderer;
     this.reducedMotion = context.reducedMotion;
-    this.root.name = 'placeholder-map';
-    this.root.add(this.cloud);
+    this.root.name = 'cv-map';
+    this.stage.visible = false;
+    this.root.add(this.stage);
+    this.cloud.position.y = CENTRE.y;
+    this.cloud.matrixAutoUpdate = false; // set in update()
+    this.stage.add(this.cloud);
 
-    // Stem: a thin glowing rod from the paper up to the centre, so the map reads as growing out of the sheet.
-    const stemMaterial = this.fadeable(
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }),
+    const { centre, nodes } = context.content;
+    const loads: Promise<void>[] = [];
+
+    // The photo, with its name label under it.
+    const photoArt = makePhotoArt(centre.label);
+    this.photo = this.makeItem(CENTRE_ID, photoArt, photoArt.radius) as Photo;
+    this.photo.sprite.frustumCulled = false; // three 0.161 culls sprites as if their anchor were central
+    if (centre.photo) loads.push(this.loadInto(centre.photo, photoArt));
+
+    // The bubbles, in CV order.
+    nodes.forEach((node, index) => {
+      const art = makeBubbleArt(node.label, node.category);
+      const item = this.makeItem(node.id, art, Math.hypot(art.halfWidth, art.halfHeight));
+      homePosition(index, nodes.length, item.reach, item.home);
+      item.home.y -= CENTRE.y;
+      const bubble: Bubble = Object.assign(item, {
+        art,
+        index,
+        bobPhase: index * 2.4,
+        bobRate: 0.85 + 0.3 * ((index * 0.618) % 1),
+        far: 0,
+      });
+      this.bubbles.push(bubble);
+      if (node.thumb) loads.push(this.loadInto(node.thumb, art));
+    });
+    this.imagesLoaded = Promise.all(loads);
+
+    const count = nodes.length;
+    this.stagger = count > 1 ? Math.min(GROW.stagger, GROW.staggerTotal / (count - 1)) : 0;
+    this.growLength = Math.max(
+      GROW.photoLength,
+      GROW.rippleLength,
+      GROW.bubbleStart + (count - 1) * this.stagger + Math.max(GROW.bubbleLength, GROW.lineDelay + GROW.lineLength),
     );
-    const stemGeometry = new THREE.CylinderGeometry(0.004, 0.008, 1, 12, 1, true);
-    stemGeometry.translate(0, 0.5, 0); // base at y = 0, so scaling y grows it upwards
-    this.stem = new THREE.Mesh(stemGeometry, stemMaterial);
-    this.stem.scale.y = CENTRE_Y - CENTRE_RADIUS;
-    this.root.add(this.stem);
 
-    // A small ring on the paper where the stem meets the sheet.
-    this.footRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.035, 0.045, 48),
-      this.fadeable(
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }),
-      ),
-    );
-    this.footRing.rotation.x = -Math.PI / 2;
-    this.footRing.position.y = 0.003;
-    this.root.add(this.footRing);
-
-    // A ripple that runs across the paper during the first grow-in.
+    // Lines (and the stem), shadows and glow, the grow-in ripple.
+    this.threads = new Threads(count + 1);
+    this.stage.add(this.threads.mesh);
+    this.blobTexture = makeBlobTexture();
+    this.ground = new Ground(count + 2, this.blobTexture);
+    this.stage.add(this.ground.mesh);
+    this.ringTexture = makeRingTexture();
     this.rippleMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      map: this.ringTexture,
+      color: new THREE.Color().setRGB(...GROUND.rippleColor),
       transparent: true,
-      opacity: 0,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      opacity: 0,
     });
-    this.ripple = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), this.rippleMaterial);
-    this.ripple.rotation.x = -Math.PI / 2;
-    this.ripple.position.y = 0.002;
+    const rippleGeometry = new THREE.PlaneGeometry(2, 2);
+    rippleGeometry.rotateX(-Math.PI / 2); // lying on the paper, facing up
+    this.ripple = new THREE.Mesh(rippleGeometry, this.rippleMaterial);
+    this.ripple.position.y = GROUND.y * 1.5;
+    this.ripple.renderOrder = -2;
     this.ripple.visible = false;
-    this.root.add(this.ripple);
-
-    // Centre: a disc that always faces the camera, with a label under it.
-    this.centre.position.y = CENTRE_Y;
-    this.cloud.add(this.centre);
-    this.centreDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(CENTRE_RADIUS, 64),
-      this.fadeable(new THREE.MeshBasicMaterial({ map: drawCentre(), transparent: true, depthWrite: false })),
-    );
-    this.centre.add(this.centreDisc);
-    const [centreLabelTexture, centreAspect] = drawLabel(context.content.centre.label, true);
-    const centreLabel = new THREE.Sprite(
-      this.fadeable(new THREE.SpriteMaterial({ map: centreLabelTexture, transparent: true, depthWrite: false })),
-    );
-    centreLabel.scale.set(0.05 * centreAspect, 0.05, 1);
-    hangBelow(centreLabel, CENTRE_RADIUS + 0.012, 0.05);
-    this.centre.add(centreLabel);
-    this.centreHit = this.makeHit(CENTRE_RADIUS * 1.15, CENTRE_ID);
-    this.centre.add(this.centreHit);
-
-    // Nodes on a flattened sphere around the centre. Fixed positions, the same every time.
-    const count = context.content.nodes.length;
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    context.content.nodes.forEach((content, i) => {
-      const t = (i + 0.5) / count;
-      const yUnit = (1 - 2 * t) * 0.75; // stay away from the poles, so no node hides behind the centre
-      const ring = Math.sqrt(1 - yUnit * yUnit);
-      const angle = i * golden;
-      const home = new THREE.Vector3(
-        Math.cos(angle) * ring * SPREAD_XZ,
-        CENTRE_Y + yUnit * SPREAD_Y,
-        Math.sin(angle) * ring * SPREAD_XZ,
-      );
-
-      const group = new THREE.Group();
-      group.position.copy(home);
-      const ball = new THREE.Mesh(
-        new THREE.SphereGeometry(NODE_RADIUS, 32, 16),
-        this.fadeable(
-          new THREE.MeshStandardMaterial({
-            color: TINTS[content.category],
-            roughness: 0.25,
-            metalness: 0.05,
-            transparent: true,
-            opacity: 0.92,
-          }),
-        ),
-      );
-      const [labelTexture, aspect] = drawLabel(content.label, false);
-      const label = new THREE.Sprite(
-        this.fadeable(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthWrite: false })),
-      );
-      label.scale.set(0.036 * aspect, 0.036, 1);
-      hangBelow(label, NODE_RADIUS + 0.008, 0.036);
-      const hit = this.makeHit(HIT_RADIUS, content.id);
-      group.add(ball, label, hit);
-      this.cloud.add(group);
-      this.nodes.push({ id: content.id, home, group, ball, label, hit, phase: i * 1.7, focus: 0, hover: 0, dim: 0 });
-    });
-
-    // Lines from the centre to each node, rewritten every frame as the nodes move.
-    this.linePositions = new Float32Array(count * 6);
-    const lineGeometry = new THREE.BufferGeometry();
-    lineGeometry.setAttribute('position', new THREE.BufferAttribute(this.linePositions, 3).setUsage(THREE.DynamicDrawUsage));
-    this.lineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
-    this.lines = new THREE.LineSegments(lineGeometry, this.lineMaterial);
-    this.lines.frustumCulled = false;
-    this.cloud.add(this.lines);
-
-    this.applyFade(0);
-    this.root.visible = false;
+    this.stage.add(this.ripple);
   }
 
+  /** Resolves when the photo and thumbnails have loaded (or failed), or after `ms`. */
+  waitForImages(ms: number): Promise<unknown> {
+    return Promise.race([this.imagesLoaded, new Promise((resolve) => window.setTimeout(resolve, ms))]);
+  }
+
+  // --- the interface ---
+
   show(first: boolean): void {
-    this.root.visible = true;
-    if (first && !this.reducedMotion) {
-      this.mode = 'growing';
-    } else {
-      this.settle();
-      this.mode = 'fading-in';
+    if (this.disposed) return;
+    this.stage.visible = true;
+    this.fadeTarget = 1;
+    if (first && this.growTime < 0 && !this.reducedMotion) {
+      this.growTime = 0;
+      this.fade = 1; // the grow-in brings each part in by itself
+    } else if (this.growTime < 0) {
+      this.growTime = this.growLength; // reduced motion: a short fade of the finished map
     }
-    this.modeTime = 0;
   }
 
   hide(): void {
-    if (this.mode === 'hidden') return;
-    this.mode = 'fading-out';
-    this.modeTime = 0;
+    this.fadeTarget = 0;
   }
 
   focus(id: string | null): void {
-    this.focusedId = id;
+    this.focusedId = id !== null && this.items.some((item) => item.id === id) ? id : null;
   }
 
   hover(id: string | null): void {
@@ -308,161 +219,437 @@ class PlaceholderMap implements MapModule {
   }
 
   pick(raycaster: THREE.Raycaster): string | null {
-    if (!this.root.visible || this.opacity < 0.5) return null;
-    this.hitList.length = 0;
-    raycaster.intersectObjects(this.hits, false, this.hitList);
-    const first = this.hitList[0];
-    return first ? (first.object.userData.id as string) : null;
+    if (!this.stage.visible || this.fadeTarget < 1 || this.fade < 0.5) return null;
+    const ray = raycaster.ray;
+    const camera = raycaster.camera as THREE.Camera | null | undefined;
+    const right = this.a;
+    const up = this.b;
+    const forward = this.c;
+    if (camera) {
+      right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      forward.setFromMatrixColumn(camera.matrixWorld, 2).normalize().negate();
+    }
+    const worldScale = this.d.setFromMatrixScale(this.cloud.matrixWorld).x;
+    // World units per CSS pixel at one world unit from the camera, for the smallest sphere on screen.
+    const perPixel = camera ? 1 / this.pixelsAtOne(camera) : 0;
+    let glassId: string | null = null;
+    let glassDistance = Infinity;
+    let sphereId: string | null = null;
+    let sphereDistance = Infinity;
+    for (const item of this.items) {
+      if (item.appear < 0.5) continue;
+      const k = item.scale * worldScale; // world units per unit of the item's art
+      this.sphere.center.setFromMatrixPosition(item.sprite.matrixWorld);
+      // Its sphere (Decided): bigger than the glass, never under the 44 px minimum; the nearest wins.
+      const smallest = camera ? HIT.minPixels * perPixel * this.sphere.center.distanceTo(ray.origin) : HIT.minRadius * worldScale;
+      this.sphere.radius = Math.max(smallest, item.reach * HIT.spare * k);
+      if (ray.intersectSphere(this.sphere, this.e)) {
+        const distance = this.e.distanceTo(ray.origin);
+        if (distance < sphereDistance) {
+          sphereDistance = distance;
+          sphereId = item.id;
+        }
+      }
+      // A tap right on the glass picks that glass, even inside a nearer sphere (HIT.preferGlass).
+      if (camera && HIT.preferGlass) {
+        const facing = ray.direction.dot(forward);
+        if (facing <= 1e-6) continue;
+        const distance = this.e.subVectors(this.sphere.center, ray.origin).dot(forward) / facing;
+        if (distance <= 0 || distance >= glassDistance) continue;
+        this.e.copy(ray.direction).multiplyScalar(distance).add(ray.origin).sub(this.sphere.center);
+        const x = this.e.dot(right) / k;
+        const y = this.e.dot(up) / k;
+        const margin = 0.008;
+        const art = item.art;
+        if (x > -art.left - margin && x < art.right + margin && y > -art.below - margin && y < art.above + margin) {
+          glassDistance = distance;
+          glassId = item.id;
+        }
+      }
+    }
+    return glassId ?? sphereId;
   }
 
   update(frame: MapFrame): void {
-    const { dt, camera } = frame;
-    if (this.mode === 'hidden') return;
-    this.modeTime += dt;
+    if (!this.warmedUp) this.warmUp(frame.camera);
+    if (!this.stage.visible) return;
+    const dt = frame.dt;
+    const reduced = this.reducedMotion;
 
-    // Overall fade, and the grow-in timeline.
-    let grow = 1; // 1 = everything in place
-    if (this.mode === 'growing') {
-      grow = 0;
-      this.animateGrowIn(this.modeTime);
-      if (this.modeTime >= 1.2) this.enterShown();
-    } else if (this.mode === 'fading-in') {
-      // From wherever the fade is, so a quick lost-and-found does not flash.
-      this.opacity = Math.min(1, this.opacity + dt / 0.25);
-      if (this.opacity >= 1) this.enterShown();
-    } else if (this.mode === 'fading-out') {
-      this.opacity = Math.max(0, this.opacity - dt / 0.3);
-      if (this.opacity <= 0) {
-        this.mode = 'hidden';
-        this.root.visible = false;
-        this.ripple.visible = false;
-        return;
-      }
+    // Fade in and out, carrying on from wherever it is, so a quick lost-and-found never flashes.
+    if (this.fade !== this.fadeTarget) {
+      const rising = this.fadeTarget > this.fade;
+      const length = reduced ? MOTION.reducedFade : rising ? MOTION.fadeIn : MOTION.fadeOut;
+      this.fade = rising ? Math.min(this.fadeTarget, this.fade + dt / length) : Math.max(this.fadeTarget, this.fade - dt / length);
     }
-
-    // Idle motion: a slow spin of the whole cloud and a gentle bob per node.
-    if (!this.reducedMotion) {
-      this.spin = (this.spin + (dt * Math.PI * 2) / TURN_SECONDS) % (Math.PI * 2);
-      this.cloud.rotation.y = this.spin;
+    if (this.fade <= 0 && this.fadeTarget <= 0) {
+      this.stage.visible = false; // invisible: stop drawing it
+      if (this.growTime >= 0) this.growTime = this.growLength; // found again later: fade in the finished map
+      return;
     }
-
-    // Focus: the focused node grows, the rest shrink a little and dim.
-    const ease = 1 - Math.exp(-dt * (this.reducedMotion ? 30 : 10));
+    const fade = easeInOutSine(this.fade);
+    if (this.growTime >= 0 && this.growTime < this.growLength) this.growTime = Math.min(this.growLength, this.growTime + dt);
+    const time = this.growTime;
     const anyFocus = this.focusedId !== null;
-    for (const node of this.nodes) {
-      const focused = node.id === this.focusedId;
-      node.focus += ((focused ? 1 : 0) - node.focus) * ease;
-      node.hover += ((node.id === this.hoveredId && !anyFocus ? 1 : 0) - node.hover) * ease;
-      node.dim += ((anyFocus && !focused ? 1 : 0) - node.dim) * ease;
-      if (grow === 1) {
-        const bob = this.reducedMotion ? 0 : Math.sin(frame.time * 1.3 + node.phase) * BOB;
-        node.group.position.set(node.home.x, node.home.y + bob, node.home.z);
-        node.group.scale.setScalar(1 + 0.6 * node.focus + 0.12 * node.hover - 0.15 * node.dim);
-      }
+
+    // Idle spin (Decided: about one turn per 90 s), easing to a stop while a card is open. The whole
+    // map shrinks a little towards the photo while a card is open, and as it fades out.
+    if (!reduced) {
+      this.spinSpeed.step(anyFocus ? 0 : 1, dt, 4, 1);
+      this.spin = (this.spin - (this.spinSpeed.value * dt * TAU) / MOTION.turnSeconds) % TAU;
     }
-    const centreFocus = this.focusedId === CENTRE_ID ? 1 : 0;
-    if (grow === 1) this.centre.scale.setScalar(1 + 0.15 * centreFocus);
+    this.zoom.step(anyFocus && !reduced ? FOCUS.mapScale : 1, dt, MOTION.springOmega, MOTION.springDamping);
+    const breathe = reduced ? 1 : 1 - MOTION.fadeShrink * (1 - fade);
+    this.cloud.position.set(0, CENTRE.y, 0);
+    this.cloud.rotation.set(0, this.spin, 0);
+    this.cloud.scale.setScalar(Math.min(1, this.zoom.value * breathe));
+    this.cloud.updateMatrix();
+    this.cloudInverse.copy(this.cloud.matrix).invert();
 
-    // Fade, with dimmed nodes at 40 %.
-    this.applyFade(this.opacity);
-    if (this.mode !== 'growing') this.lineMaterial.opacity = 0.45 * this.opacity;
-    for (const node of this.nodes) {
-      const dimFactor = 1 - 0.6 * node.dim;
-      (node.ball.material as THREE.Material).opacity = 0.92 * this.opacity * dimFactor;
-      (node.label.material as THREE.Material).opacity = this.opacity * dimFactor;
-    }
+    // The camera: its position in map space and in cloud space, its right and up directions in map space.
+    this.root.updateWorldMatrix(true, false);
+    frame.camera.getWorldPosition(this.camera);
+    this.root.worldToLocal(this.camera);
+    this.cameraInCloud.copy(this.camera).applyMatrix4(this.cloudInverse);
+    frame.camera.getWorldQuaternion(this.quaternion);
+    this.root.getWorldQuaternion(this.rootQuaternion).invert();
+    this.right.set(1, 0, 0).applyQuaternion(this.quaternion).applyQuaternion(this.rootQuaternion);
+    this.up.set(0, 1, 0).applyQuaternion(this.quaternion).applyQuaternion(this.rootQuaternion);
 
-    // Billboards: the centre disc turns to face the camera. Labels are sprites and do this on their own.
-    camera.getWorldPosition(this.cameraPosition);
-    this.centreDisc.lookAt(this.cameraPosition);
-
-    this.updateLines();
+    this.updatePhoto(time, fade, anyFocus, dt);
+    for (const bubble of this.bubbles) this.updateBubble(bubble, time, fade, anyFocus, frame);
+    this.updateLines(time, fade, frame.camera);
+    this.updateGround(time, fade);
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.root.removeFromParent();
-    this.root.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      mesh.geometry?.dispose();
-      const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-      for (const material of materials) {
-        for (const value of Object.values(material)) {
-          if (value instanceof THREE.Texture) value.dispose();
-        }
-        material.dispose();
+    for (const item of this.items) {
+      item.material.dispose();
+      freeArt(item.art);
+    }
+    // three's sprites share one geometry; disposing it lets each closed view's renderer let go of it.
+    this.photo.sprite.geometry.dispose();
+    this.threads.dispose();
+    this.ground.dispose();
+    this.ripple.geometry.dispose();
+    this.rippleMaterial.dispose();
+    for (const texture of [this.blobTexture, this.ringTexture]) {
+      texture.dispose();
+      (texture.image as HTMLCanvasElement).width = 0;
+    }
+  }
+
+  // --- each frame ---
+
+  private updatePhoto(time: number, fade: number, anyFocus: boolean, dt: number): void {
+    const photo = this.photo;
+    this.stepSprings(photo, anyFocus, dt);
+    // Grow-in: it rises out of the paper, growing as it comes.
+    const p = progress(time, 0, GROW.photoLength);
+    photo.appear = progress(time, 0, 0.1);
+    const grow = lerp(GROW.photoFromScale, 1, easeOutBack(p, GROW.overshoot));
+    const rise = (GROW.photoFromY - CENTRE.y) * (1 - easeOutCubic(p));
+    const zooms = this.reducedMotion ? 0 : 1; // with reduced motion, zooms become fades
+    const focus = photo.focus.value * zooms;
+    const hover = photo.hover.value * zooms;
+    photo.scale = grow * (1 + (FOCUS.photoScale - 1) * focus) * (1 + (HOVER.scale - 1) * hover);
+    photo.position.set(0, rise, 0);
+    if (focus > 0.0005) this.pullTowardsCamera(photo, FOCUS.photoPull * focus);
+    this.keepInside(photo, 0);
+    photo.opacity = fade * photo.appear * lerp(1, FOCUS.photoOpacity, photo.dim.value);
+    this.applySprite(photo, 1 + (FOCUS.brighten - 1) * photo.focus.value + (HOVER.brighten - 1) * photo.hover.value);
+  }
+
+  private updateBubble(bubble: Bubble, time: number, fade: number, anyFocus: boolean, frame: MapFrame): void {
+    this.stepSprings(bubble, anyFocus, frame.dt);
+    // Grow-in: one by one, each flies out of the photo to its place, growing as it goes.
+    const start = GROW.bubbleStart + bubble.index * this.stagger;
+    const p = progress(time, start, GROW.bubbleLength);
+    bubble.appear = progress(time, start, 0.1);
+    const travel = easeOutCubic(p);
+    const grow = lerp(GROW.bubbleFromScale, 1, easeOutBack(p, GROW.overshoot));
+    const zooms = this.reducedMotion ? 0 : 1;
+    const focus = bubble.focus.value * zooms;
+    const hover = bubble.hover.value * zooms;
+    const dim = bubble.dim.value;
+
+    // Idle bob (Decided), still while its card is open.
+    const bob = this.reducedMotion
+      ? 0
+      : Math.sin((frame.time / MOTION.bobSeconds) * bubble.bobRate * TAU + bubble.bobPhase) * MOTION.bobHeight * (1 - clamp01(focus));
+    bubble.position.copy(bubble.home).multiplyScalar(travel);
+    bubble.position.y += bob;
+
+    // Depth (Decided): further from the camera than the photo means a little smaller and dimmer. The
+    // tapped bubble drops the cue; with reduced motion only its dimming, so that its size never changes.
+    const behind = (bubble.position.distanceTo(this.cameraInCloud) - this.cameraInCloud.length()) / DEPTH.range;
+    const depth = smoothstep(-0.2, 1, behind);
+    bubble.far = depth * (1 - clamp01(bubble.focus.value));
+
+    if (focus > 0.0005) this.pullTowardsCamera(bubble, FOCUS.pull * focus);
+    bubble.scale =
+      grow *
+      lerp(1, DEPTH.farScale, depth * (1 - clamp01(focus))) *
+      (1 + (FOCUS.scale - 1) * focus) *
+      (1 + (HOVER.scale - 1) * hover) *
+      (1 - (1 - FOCUS.othersScale) * dim * zooms);
+    this.keepInside(bubble, SPACE.bubbleFloor);
+    bubble.opacity = fade * bubble.appear * lerp(1, DEPTH.farOpacity, bubble.far) * lerp(1, FOCUS.othersOpacity, dim);
+    this.applySprite(bubble, 1 + (FOCUS.brighten - 1) * bubble.focus.value + (HOVER.brighten - 1) * bubble.hover.value);
+  }
+
+  /** The lines from the photo to each bubble, and the stem from the paper up to the photo. */
+  private updateLines(time: number, fade: number, camera: THREE.Camera): void {
+    const photo = this.photo;
+    const pixelsAtOne = this.pixelsAtOne(camera);
+    const start = this.a;
+    const end = this.b;
+    for (const bubble of this.bubbles) {
+      const i = bubble.index;
+      // Each line draws out from the photo once its bubble is on its way.
+      const drawn = easeOutCubic(progress(time, GROW.bubbleStart + i * this.stagger + GROW.lineDelay, GROW.lineLength));
+      const alpha =
+        LINES.opacity *
+        fade *
+        drawn *
+        Math.min(photo.appear, bubble.appear) *
+        lerp(1, DEPTH.farOpacity, bubble.far * 0.8) *
+        lerp(1, FOCUS.linesOpacity, bubble.dim.value);
+      // From the edge of the photo to the edge of the bubble's glass, as seen from the camera.
+      const fromPhoto = this.exitPhoto(bubble.mapPosition);
+      const fromBubble = this.exitBubble(bubble, photo.mapPosition);
+      if (alpha < 0.002 || fromPhoto + fromBubble >= 0.98) {
+        this.threads.hide(i);
+        continue;
       }
-    });
+      start.lerpVectors(photo.mapPosition, bubble.mapPosition, fromPhoto);
+      end.lerpVectors(bubble.mapPosition, photo.mapPosition, fromBubble);
+      end.lerpVectors(start, end, drawn);
+      this.threads.set(i, start, end, alpha, LINES.widthPx, LINES.endWidthPx, this.camera, pixelsAtOne);
+    }
+
+    // The stem: planted in the paper at the sheet's centre, up to the photo's glass.
+    const stem = this.bubbles.length;
+    const stemAlpha = LINES.stem ? LINES.stemOpacity * fade * photo.appear * lerp(1, FOCUS.linesOpacity, photo.dim.value) : 0;
+    start.set(0, GROUND.y, 0);
+    const fromTop = this.exitPhoto(start);
+    if (stemAlpha < 0.002 || fromTop >= 0.98) {
+      this.threads.hide(stem);
+    } else {
+      end.lerpVectors(photo.mapPosition, start, fromTop);
+      this.threads.set(stem, start, end, stemAlpha, LINES.stemWidthPx * 0.6, LINES.stemWidthPx, this.camera, pixelsAtOne);
+    }
+    this.threads.commit();
+  }
+
+  /** Shadows on the paper under the photo and each bubble, the glow on the QR card, and the grow-in ripple. */
+  private updateGround(time: number, fade: number): void {
+    const photo = this.photo;
+    const size = this.cloud.scale.x;
+    const glow = GROUND.glowColor;
+    const glowAlpha = GROUND.glowAlpha * fade * photo.appear * lerp(1, 0.6, photo.dim.value);
+    this.ground.set(0, 0, 0, GROUND.glowRadius, glow[0], glow[1], glow[2], glowAlpha);
+    // Higher up, a shadow spreads wider and grows fainter.
+    const photoHeight = photo.mapPosition.y;
+    const photoShadow = photo.art.radius * photo.scale * size * (0.7 + photoHeight * 0.8);
+    this.setShadow(1, photo.mapPosition, photoShadow, GROUND.photoShadow * photo.opacity * (1 - photoHeight * 0.6));
+    for (const bubble of this.bubbles) {
+      const height = bubble.mapPosition.y;
+      const radius = GROUND.shadowSize * bubble.art.halfWidth * bubble.scale * size * (0.75 + height * 0.6);
+      this.setShadow(2 + bubble.index, bubble.mapPosition, radius, GROUND.bubbleShadow * bubble.opacity * (1 - height * 0.6));
+    }
+    this.ground.commit();
+
+    const ripple = progress(time, 0, GROW.rippleLength);
+    this.ripple.visible = !this.reducedMotion && ripple > 0 && ripple < 1;
+    if (this.ripple.visible) {
+      this.ripple.scale.setScalar(0.06 + (GROW.rippleRadius - 0.06) * easeOutCubic(ripple));
+      this.rippleMaterial.opacity = GROUND.rippleAlpha * fade * (1 - ripple) ** 1.5 * progress(time, 0, 0.08);
+    }
   }
 
   // --- helpers ---
 
-  private enterShown(): void {
-    this.mode = 'shown';
-    this.opacity = 1;
-    this.settle();
+  private makeItem(id: string, art: GlassArt, reach: number): Item {
+    const material = new THREE.SpriteMaterial({ map: art.texture, transparent: true, depthWrite: false, opacity: 0 });
+    const sprite = new THREE.Sprite(material);
+    sprite.center.set(art.anchorX, art.anchorY);
+    sprite.scale.set(art.quadWidth, art.quadHeight, 1);
+    sprite.visible = false;
+    this.cloud.add(sprite);
+    const item: Item = {
+      id,
+      art,
+      sprite,
+      material,
+      home: new THREE.Vector3(),
+      position: new THREE.Vector3(),
+      mapPosition: new THREE.Vector3(0, CENTRE.y, 0),
+      reach,
+      focus: new Spring(0),
+      dim: new Spring(0),
+      hover: new Spring(0),
+      appear: 0,
+      scale: 1,
+      opacity: 0,
+    };
+    this.items.push(item);
+    return item;
   }
 
-  /** Puts the parts the grow-in animates at their resting state. */
-  private settle(): void {
-    this.ripple.visible = false;
-    this.stem.scale.y = CENTRE_Y - CENTRE_RADIUS;
-  }
-
-  /** The first appearance: stem, ripple, then the centre, then the nodes one by one, then the lines. */
-  private animateGrowIn(time: number): void {
-    this.opacity = 1;
-    const stemProgress = easeOutCubic(step(time, 0, 0.3));
-    this.stem.scale.y = Math.max(0.0001, (CENTRE_Y - CENTRE_RADIUS) * stemProgress);
-
-    const rippleProgress = step(time, 0, 0.9);
-    this.ripple.visible = rippleProgress < 1;
-    this.ripple.scale.setScalar(0.05 + 0.4 * easeOutCubic(rippleProgress));
-    this.rippleMaterial.opacity = 0.6 * (1 - rippleProgress);
-
-    const centreProgress = step(time, 0.12, 0.35);
-    this.centre.scale.setScalar(Math.max(0.0001, easeOutBack(centreProgress)));
-
-    this.nodes.forEach((node, i) => {
-      const p = step(time, 0.25 + i * 0.04, 0.4);
-      const e = easeOutCubic(p);
-      // Fly from the stem's foot along a gentle arc to the resting position.
-      node.group.position.set(node.home.x * e, node.home.y * e + Math.sin(Math.PI * e) * 0.06, node.home.z * e);
-      node.group.scale.setScalar(Math.max(0.0001, easeOutBack(p)));
+  private loadInto(url: string, art: GlassArt): Promise<void> {
+    return loadImage(url).then((image) => {
+      if (image && !this.disposed) art.paint(image);
     });
-
-    this.lineMaterial.opacity = 0.45 * step(time, 0.55, 0.3);
   }
 
-  private updateLines(): void {
-    const p = this.linePositions;
-    const c = this.centre.position;
-    this.nodes.forEach((node, i) => {
-      const o = i * 6;
-      p[o] = c.x;
-      p[o + 1] = c.y;
-      p[o + 2] = c.z;
-      p[o + 3] = node.group.position.x;
-      p[o + 4] = node.group.position.y;
-      p[o + 5] = node.group.position.z;
-    });
-    (this.lines.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+  private stepSprings(item: Item, anyFocus: boolean, dt: number): void {
+    const focused = item.id === this.focusedId;
+    // Reduced motion: quick fades without overshoot instead of springs.
+    const omega = this.reducedMotion ? 30 : MOTION.springOmega;
+    const damping = this.reducedMotion ? 1 : MOTION.springDamping;
+    item.focus.step(focused ? 1 : 0, dt, omega, damping);
+    item.dim.step(anyFocus && !focused ? 1 : 0, dt, omega, 1);
+    item.hover.step(item.id === this.hoveredId && !anyFocus ? 1 : 0, dt, omega, 1);
   }
 
-  private applyFade(opacity: number): void {
-    for (const entry of this.fades) entry.material.opacity = entry.base * opacity;
+  /** Moves an item from its place towards the camera (the tapped bubble coming forward), at most halfway. */
+  private pullTowardsCamera(item: Item, distance: number): void {
+    this.e.subVectors(this.cameraInCloud, item.home);
+    const length = this.e.length();
+    if (length > 1e-6) item.position.addScaledVector(this.e, Math.min(distance, length * 0.5) / length);
   }
 
-  private fadeable<M extends THREE.Material>(material: M): M {
-    this.fades.push({ material, base: material.opacity });
-    return material;
+  /**
+   * Keeps an item's glass inside the allowed space, whatever its scale and however the camera turns
+   * it, by moving it in or up. Works in cloud space: the cloud only ever spins about the vertical and
+   * shrinks towards the photo, so anything inside there stays inside in map space.
+   */
+  private keepInside(item: Item, floor: number): void {
+    const art = item.art;
+    const s = item.scale;
+    const p = item.position;
+    const rx = this.right.y;
+    const uy = this.up.y;
+    const lowest = (Math.min(-art.left * rx, art.right * rx) + Math.min(-art.below * uy, art.above * uy)) * s;
+    const highest = (Math.max(-art.left * rx, art.right * rx) + Math.max(-art.below * uy, art.above * uy)) * s;
+    const minY = floor + SPACE.margin - CENTRE.y - lowest;
+    const maxY = SPACE.top - SPACE.margin - CENTRE.y - highest;
+    p.y = Math.min(maxY, Math.max(minY, p.y));
+    const across = Math.max(art.left, art.right);
+    const tall = Math.max(art.below, art.above);
+    const room = Math.max(0, SPACE.radius - SPACE.margin - Math.sqrt(across * across + tall * tall) * s);
+    const radius = Math.sqrt(p.x * p.x + p.z * p.z);
+    if (radius > room) {
+      p.x *= room / radius;
+      p.z *= room / radius;
+    }
   }
 
-  private makeHit(radius: number, id: string): THREE.Mesh {
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.userData.id = id;
-    this.hits.push(hit);
-    return hit;
+  /** A soft shadow on the paper under `above` (map space), kept inside the allowed space. */
+  private setShadow(quad: number, above: THREE.Vector3, radius: number, alpha: number): void {
+    const room = SPACE.radius - SPACE.margin - Math.sqrt(above.x * above.x + above.z * above.z);
+    this.ground.set(quad, above.x, above.z, Math.max(0, Math.min(radius, room)), 0, 0, 0, alpha);
+  }
+
+  private applySprite(item: Item, brightness: number): void {
+    item.sprite.visible = item.opacity > 0.002;
+    item.sprite.position.copy(item.position);
+    item.sprite.scale.set(item.art.quadWidth * item.scale, item.art.quadHeight * item.scale, 1);
+    item.material.opacity = item.opacity;
+    item.material.color.setScalar(brightness);
+    item.mapPosition.copy(item.position).applyMatrix4(this.cloud.matrix);
+  }
+
+  /**
+   * How far along a line from the photo towards `target` (map space) it leaves the photo's glass,
+   * the ring or the name label under it, as seen from the camera: a fraction of the line's length.
+   */
+  private exitPhoto(target: THREE.Vector3): number {
+    const photo = this.photo;
+    const art = photo.art;
+    const length = this.onScreen(photo.mapPosition, target);
+    if (length <= 0) return 1;
+    const ux = this.screenX;
+    const uy = this.screenY;
+    let exit = art.radius;
+    if (uy < 0) {
+      // Through the name label under the ring?
+      const enter = art.labelTop / -uy;
+      const across = Math.abs(ux) > 1e-6 ? art.labelHalfWidth / Math.abs(ux) : Infinity;
+      if (enter <= across) exit = Math.max(exit, Math.min(art.labelBottom / -uy, across));
+    }
+    return (exit * photo.scale * this.cloud.scale.x) / length;
+  }
+
+  /** The same for a bubble's pill (a capsule), along a line from it towards `target`. */
+  private exitBubble(bubble: Bubble, target: THREE.Vector3): number {
+    const length = this.onScreen(bubble.mapPosition, target);
+    if (length <= 0) return 1;
+    const hw = bubble.art.halfWidth;
+    const hh = bubble.art.halfHeight;
+    const flat = hw - hh;
+    const ax = Math.abs(this.screenX);
+    const ay = Math.abs(this.screenY);
+    const exit = hh * ax <= flat * ay ? hh / ay : ax * flat + Math.sqrt(Math.max(0, hh * hh - ay * ay * flat * flat));
+    return (exit * bubble.scale * this.cloud.scale.x) / length;
+  }
+
+  /**
+   * The distance from `from` to `to` across the screen (along the camera's right and up), in map
+   * units. Leaves the direction in screenX and screenY.
+   */
+  private onScreen(from: THREE.Vector3, to: THREE.Vector3): number {
+    this.e.subVectors(to, from);
+    const x = this.e.dot(this.right);
+    const y = this.e.dot(this.up);
+    const length = Math.sqrt(x * x + y * y);
+    this.screenX = length > 1e-6 ? x / length : 0;
+    this.screenY = length > 1e-6 ? y / length : 0;
+    return length > 1e-6 ? length : 0;
+  }
+
+  /** Screen pixels covered by one map unit seen from one map unit away (map units cancel out). */
+  private pixelsAtOne(camera: THREE.Camera): number {
+    this.renderer.getSize(this.screen);
+    const focal = camera.projectionMatrix.elements[5]; // 1 / tan(vertical fov / 2) for a perspective camera
+    return Math.max(1, (this.screen.y / 2) * Math.abs(focal));
+  }
+
+  /**
+   * Uploads the textures and compiles the shaders while the map is still hidden, with the lights the
+   * real scene has, so the first frame of the grow-in does not stall. The AR view keeps the map hidden
+   * until the sheet is found, so this happens while the reader is still pointing the phone.
+   */
+  private warmUp(camera: THREE.Camera): void {
+    this.warmedUp = true;
+    try {
+      for (const item of this.items) this.renderer.initTexture(item.art.texture);
+      this.renderer.initTexture(this.blobTexture);
+      this.renderer.initTexture(this.ringTexture);
+      // The nearest group above the map that holds the app's lights. Shader programs depend on the
+      // number of lights, so compiling with them gives the very programs the first frame will use.
+      // three 0.161 accepts any object here (it only reads lights from it); the type asks for a Scene.
+      let lights: THREE.Object3D = this.root;
+      for (let node = this.root.parent; node; node = node.parent) {
+        lights = node;
+        if (node.children.some((child) => (child as THREE.Light).isLight === true)) break;
+      }
+      this.renderer.compile(this.stage, camera, lights as THREE.Scene);
+    } catch (error) {
+      console.warn('[map] warm-up skipped', error);
+    }
   }
 }
 
-export const createMap: CreateMap = (context) => new PlaceholderMap(context);
+export const createMap: CreateMap = async (context) => {
+  const map = new GlassMap(context);
+  // The no-camera view shows the map at once, so give the photo and thumbnails a moment to arrive.
+  // AR does not wait: the camera opens after this resolves, and the sheet takes a while to find.
+  if (context.mode === 'preview') await map.waitForImages(PREVIEW_IMAGE_WAIT_MS);
+  return map;
+};
