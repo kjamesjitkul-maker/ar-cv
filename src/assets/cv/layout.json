@@ -1,0 +1,270 @@
+{
+  "aspect" : 1.4144,
+  "about" : "Made by tools/cv/make-cv.swift from tools/cv/regions.json. Do not edit by hand: change regions.json and run npm run cv.",
+  "pieces" : [
+    {
+      "id" : "photo",
+      "kind" : "photo",
+      "section" : "header",
+      "label" : "Photo",
+      "rect" : [
+        0.021,
+        0.012,
+        0.211,
+        0.1464
+      ]
+    },
+    {
+      "id" : "name",
+      "kind" : "name",
+      "section" : "header",
+      "label" : "Name",
+      "rect" : [
+        0.241,
+        0.0276,
+        0.972,
+        0.1082
+      ]
+    },
+    {
+      "id" : "title",
+      "kind" : "title",
+      "section" : "header",
+      "label" : "Logistics Engineering Student",
+      "rect" : [
+        0.242,
+        0.1153,
+        0.771,
+        0.1492
+      ]
+    },
+    {
+      "id" : "contact-heading",
+      "kind" : "heading",
+      "section" : "contact",
+      "label" : "Contact",
+      "rect" : [
+        0.015,
+        0.1832,
+        0.323,
+        0.2171
+      ]
+    },
+    {
+      "id" : "contact",
+      "kind" : "block",
+      "section" : "contact",
+      "label" : "Contact",
+      "rect" : [
+        0.014,
+        0.227,
+        0.272,
+        0.3819
+      ]
+    },
+    {
+      "id" : "education-heading",
+      "kind" : "heading",
+      "section" : "education",
+      "label" : "Education",
+      "rect" : [
+        0.015,
+        0.3911,
+        0.325,
+        0.425
+      ]
+    },
+    {
+      "id" : "education",
+      "kind" : "block",
+      "section" : "education",
+      "label" : "Education",
+      "rect" : [
+        0.036,
+        0.4328,
+        0.28,
+        0.5488
+      ]
+    },
+    {
+      "id" : "skills-heading",
+      "kind" : "heading",
+      "section" : "skills",
+      "label" : "Skills",
+      "rect" : [
+        0.013,
+        0.5509,
+        0.322,
+        0.5856
+      ]
+    },
+    {
+      "id" : "skills",
+      "kind" : "block",
+      "section" : "skills",
+      "label" : "Skills",
+      "rect" : [
+        0.031,
+        0.5835,
+        0.276,
+        0.7171
+      ]
+    },
+    {
+      "id" : "tools-heading",
+      "kind" : "heading",
+      "section" : "tools",
+      "label" : "Tools",
+      "rect" : [
+        0.015,
+        0.7157,
+        0.324,
+        0.7504
+      ]
+    },
+    {
+      "id" : "tools",
+      "kind" : "block",
+      "section" : "tools",
+      "label" : "Tools",
+      "rect" : [
+        0.038,
+        0.7454,
+        0.198,
+        0.7921
+      ]
+    },
+    {
+      "id" : "ai-tools",
+      "kind" : "block",
+      "section" : "ai-tools",
+      "label" : "AI tools",
+      "rect" : [
+        0.048,
+        0.7977,
+        0.283,
+        0.8798
+      ]
+    },
+    {
+      "id" : "language-heading",
+      "kind" : "heading",
+      "section" : "languages",
+      "label" : "Languages",
+      "rect" : [
+        0.017,
+        0.8762,
+        0.328,
+        0.9102
+      ]
+    },
+    {
+      "id" : "language",
+      "kind" : "block",
+      "section" : "languages",
+      "label" : "Languages",
+      "rect" : [
+        0.025,
+        0.9074,
+        0.265,
+        0.971
+      ]
+    },
+    {
+      "id" : "experience-heading",
+      "kind" : "heading",
+      "section" : "experience",
+      "label" : "Experience",
+      "rect" : [
+        0.341,
+        0.181,
+        0.931,
+        0.2171
+      ]
+    },
+    {
+      "id" : "exp-ai",
+      "kind" : "block",
+      "section" : "exp-ai",
+      "label" : "AI in Logistics",
+      "rect" : [
+        0.346,
+        0.2157,
+        0.968,
+        0.2992
+      ]
+    },
+    {
+      "id" : "exp-twin",
+      "kind" : "block",
+      "section" : "exp-twin",
+      "label" : "Digital Twin",
+      "rect" : [
+        0.344,
+        0.3027,
+        0.961,
+        0.4024
+      ]
+    },
+    {
+      "id" : "exp-pepsico",
+      "kind" : "block",
+      "section" : "exp-pepsico",
+      "label" : "PepsiCo",
+      "rect" : [
+        0.342,
+        0.4066,
+        0.967,
+        0.5537
+      ]
+    },
+    {
+      "id" : "exp-werfen",
+      "kind" : "block",
+      "section" : "exp-werfen",
+      "label" : "Werfen",
+      "rect" : [
+        0.34,
+        0.5559,
+        0.964,
+        0.6719
+      ]
+    },
+    {
+      "id" : "exp-committee",
+      "kind" : "block",
+      "section" : "exp-committee",
+      "label" : "Programme Committee",
+      "rect" : [
+        0.343,
+        0.6747,
+        0.93,
+        0.7914
+      ]
+    },
+    {
+      "id" : "exp-crowd",
+      "kind" : "block",
+      "section" : "exp-crowd",
+      "label" : "Crowd flow",
+      "rect" : [
+        0.341,
+        0.7942,
+        0.972,
+        0.9264
+      ]
+    },
+    {
+      "id" : "reference",
+      "kind" : "block",
+      "section" : "reference",
+      "label" : "Reference",
+      "rect" : [
+        0.347,
+        0.9406,
+        0.973,
+        0.9851
+      ]
+    }
+  ]
+}

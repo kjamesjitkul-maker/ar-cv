@@ -1,0 +1,29 @@
+{
+  "about": "The parts of the CV that come out of the page in 3D. Each box is a rough rectangle round one part, in millimetres from the page's top-left corner: [left, top, right, bottom]. npm run cv shrinks each box to the ink inside it, so a box may be generous, but it must not reach into a neighbour's text. Check the result in private/cv-layout.png. kind: photo (round, closest to the reader), name and title (big type that floats free of the page), heading (a section title with its rule), block (a section's text, on its own paper card). section: parts with the same section move together when tapped.",
+  "pieces": [
+    { "id": "photo", "section": "header", "kind": "photo", "label": "Photo", "mm": [3.3, 2.6, 45.3, 45.6] },
+    { "id": "name", "section": "header", "kind": "name", "label": "Name", "mm": [49.9, 7.2, 208.0, 32.9] },
+    { "id": "title", "section": "header", "kind": "title", "label": "Logistics Engineering Student", "mm": [49.9, 33.6, 208.0, 45.6] },
+
+    { "id": "contact-heading", "section": "contact", "kind": "heading", "label": "Contact", "mm": [2.9, 53.2, 68.0, 65.0] },
+    { "id": "contact", "section": "contact", "kind": "block", "label": "Contact", "mm": [2.9, 66.3, 68.0, 114.9] },
+    { "id": "education-heading", "section": "education", "kind": "heading", "label": "Education", "mm": [2.9, 115.3, 68.0, 126.3] },
+    { "id": "education", "section": "education", "kind": "block", "label": "Education", "mm": [2.9, 127.3, 68.0, 163.5] },
+    { "id": "skills-heading", "section": "skills", "kind": "heading", "label": "Skills", "mm": [2.9, 163.9, 68.0, 173.6] },
+    { "id": "skills", "section": "skills", "kind": "block", "label": "Skills", "mm": [2.9, 173.7, 68.0, 213.0] },
+    { "id": "tools-heading", "section": "tools", "kind": "heading", "label": "Tools", "mm": [2.9, 213.1, 68.0, 222.3] },
+    { "id": "tools", "section": "tools", "kind": "block", "label": "Tools", "mm": [2.9, 222.4, 68.0, 236.0] },
+    { "id": "ai-tools", "section": "ai-tools", "kind": "block", "label": "AI tools", "mm": [2.9, 236.8, 68.0, 261.1] },
+    { "id": "language-heading", "section": "languages", "kind": "heading", "label": "Languages", "mm": [2.9, 261.2, 68.0, 269.9] },
+    { "id": "language", "section": "languages", "kind": "block", "label": "Languages", "mm": [2.9, 270.0, 68.0, 288.9] },
+
+    { "id": "experience-heading", "section": "experience", "kind": "heading", "label": "Experience", "mm": [71.6, 53.2, 208.7, 64.4] },
+    { "id": "exp-ai", "section": "exp-ai", "kind": "block", "label": "AI in Logistics", "mm": [71.6, 64.4, 208.7, 89.3] },
+    { "id": "exp-twin", "section": "exp-twin", "kind": "block", "label": "Digital Twin", "mm": [71.6, 89.6, 208.7, 120.0] },
+    { "id": "exp-pepsico", "section": "exp-pepsico", "kind": "block", "label": "PepsiCo", "mm": [71.6, 120.3, 208.7, 164.9] },
+    { "id": "exp-werfen", "section": "exp-werfen", "kind": "block", "label": "Werfen", "mm": [71.6, 165.0, 208.7, 199.8] },
+    { "id": "exp-committee", "section": "exp-committee", "kind": "block", "label": "Programme Committee", "mm": [71.6, 200.1, 208.7, 235.3] },
+    { "id": "exp-crowd", "section": "exp-crowd", "kind": "block", "label": "Crowd flow", "mm": [71.6, 235.5, 208.7, 275.7] },
+    { "id": "reference", "section": "reference", "kind": "block", "label": "Reference", "mm": [71.6, 278.3, 208.7, 293.0] }
+  ]
+}

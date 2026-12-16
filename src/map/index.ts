@@ -1,21 +1,35 @@
-// The 3D map (interface: src/stage/map-contract.ts; notes: NOTES.md). While James picks a direction,
-// ?map=<id> chooses one of seven concepts, for example ?preview&map=brain. The crown is the default.
-// Each concept is its own file in concepts/, loaded only when chosen. All but the crown share core.ts
-// (labels, tapping, fades, focus, hover, the grow-in clock and the allowed space).
+// The 3D map (interface: src/stage/map-contract.ts; notes: NOTES.md). ?map=<id> chooses the look, for
+// example ?preview&map=cv-wall. The default is the 3D CV (cv/): James chose it on 16 Dec 2026, an exact
+// copy of his CV that comes out of the page towards the reader. cv-wall and cv-holo are two variations
+// of it. The earlier mind-map concepts stay reachable for comparison: the crown and the six in
+// concepts/, all but the crown sharing core.ts. Each look is loaded only when chosen.
 
 import type { CreateMap, MapContext, MapModule } from '../stage/map-contract';
 import type { Concept } from './core';
 
-export const CONCEPT_IDS = ['crown', 'brain', 'synapse', 'hologram', 'tree', 'galaxy', 'orbits'] as const;
+export const CONCEPT_IDS = [
+  'cv',
+  'cv-wall',
+  'cv-holo',
+  'crown',
+  'brain',
+  'synapse',
+  'hologram',
+  'tree',
+  'galaxy',
+  'orbits',
+] as const;
 export type ConceptId = (typeof CONCEPT_IDS)[number];
 
-/** The concept named in the page's address (?map=...), or the crown. */
+/** The look named in the page's address (?map=...), or the 3D CV. */
 export function chosenConcept(): ConceptId {
   const id = new URLSearchParams(window.location.search).get('map');
-  return (CONCEPT_IDS as readonly string[]).includes(id ?? '') ? (id as ConceptId) : 'crown';
+  return (CONCEPT_IDS as readonly string[]).includes(id ?? '') ? (id as ConceptId) : 'cv';
 }
 
-async function loadConcept(id: Exclude<ConceptId, 'crown'>, context: MapContext): Promise<Concept> {
+type MindMapId = Exclude<ConceptId, 'cv' | 'cv-wall' | 'cv-holo' | 'crown'>;
+
+async function loadConcept(id: MindMapId, context: MapContext): Promise<Concept> {
   switch (id) {
     case 'brain':
       return (await import('./concepts/brain')).brain(context.content.parts);
@@ -34,6 +48,7 @@ async function loadConcept(id: Exclude<ConceptId, 'crown'>, context: MapContext)
 
 export const createMap: CreateMap = async (context: MapContext): Promise<MapModule> => {
   const id = chosenConcept();
+  if (id === 'cv' || id === 'cv-wall' || id === 'cv-holo') return (await import('./cv/cv-map')).createCvMap(context, id);
   if (id === 'crown') return (await import('./concepts/crown')).createCrownMap(context);
   const [{ createConceptMap }, concept] = await Promise.all([import('./core'), loadConcept(id, context)]);
   return createConceptMap(context, concept);

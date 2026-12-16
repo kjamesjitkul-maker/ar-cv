@@ -1,27 +1,29 @@
 # AR CV
 
-A printed one-page CV that turns into a small augmented reality experience. Scan the QR code on the paper, point the phone at the page, and a 3D mind map of the work floats above it. It runs in the phone's browser, with nothing to install.
+A one-page CV that comes out of the page. Scan the QR code on the CV, open on a laptop or printed, point the phone at the page, and an exact 3D copy of it peels off, grows and comes apart in layers towards you, like a 3D film. Tap a section to bring it close enough to read. It runs in the phone's browser, with nothing to install.
 
 Built with Vite + TypeScript, three.js and MindAR, and hosted on GitHub Pages: https://kjamesjitkul-maker.github.io/ar-cv/
 
 ## Status
 
-Phase 1: the whole AR pipeline works end to end with a placeholder 3D map. Scan the QR code on the printed sheet, tap **Start AR**, point the phone at the sheet, and the map grows out of the paper. Taps open placeholder cards. Without a camera, the same map shows on a virtual sheet.
+The AR pipeline works end to end. Tap **Start AR**, point the phone at the CV, and the 3D copy comes out of it (`src/map/cv/`); one finger turns it, two fingers resize it, and a tap brings a section close. Without a camera, the same copy shows above a virtual page. The phone number and email address are blanked in every public copy of the CV.
 
-The real 3D map is designed separately from `docs/map-design-brief.md` and plugs in as described in `docs/map-export.md`. The printed sheet and its tracking target are rebuilt as described in `docs/make-target.md`.
+Earlier designs, 3D mind maps from `docs/map-design-brief.md`, are still there to compare with `?map=`. The CV's pictures and its tracking target are rebuilt as described in `docs/make-target.md`.
 
 ### Address bar switches
 
 | Switch | What it does |
 | --- | --- |
 | `?preview` | Opens the no-camera view straight away |
-| `?debug` | Draws the sheet outline, the axes and the map's allowed space, and shows frame rate and draw calls |
+| `?map=` | The look: `cv` (default, the copy comes apart in depth), `cv-wall` (its sections spread into a curved wall), `cv-holo` (a glowing hologram); or one of the earlier mind maps: `crown`, `brain`, `synapse`, `hologram`, `tree`, `galaxy`, `orbits` |
+| `?debug` | Draws the sheet outline, the axes and the map's allowed space, and shows frame rate, draw calls and the camera's picture size |
+| `?res=` | The camera picture MindAR tracks in: `720` (1280 × 720, the default), `1080`, or `480` (the browser's own default) |
 | `?check` | The diagnostics page from Phase 0: HTTPS, camera API, WebGL, three.js, rendering speed, MindAR and its tracking engine |
 | `?mincf=` `?beta=` | MindAR's smoothing filter (defaults 0.0005 and 1000) |
 | `?smooth=` | How quickly the map follows the tracked sheet, per second (default 14) |
 | `?face=` | 0 keeps the map fixed on the paper (default), 1 turns it to face the phone |
-| `?size=` | How big the map is over the sheet when a view opens: 1 is the size it was designed at, 2 the default, 0.5 to 6 allowed. In AR, a two-finger pinch then resizes it within that range |
-| `?fakecam` | `npm run dev` only: a simulated camera filming the sheet; `?fakecam=denied` and `?fakecam=none` simulate a refused or missing camera |
+| `?size=` | How big the map is when a view opens: 2 is the default (the 3D CV is then 1.1 times as wide as the page), 0.5 to 6 allowed. In AR, a two-finger pinch then resizes it within that range |
+| `?fakecam` | `npm run dev` only: a simulated camera filming the CV on a desk; `?fakecam=screen` films it on a laptop screen; `?fakecam=denied` and `?fakecam=none` simulate a refused or missing camera |
 
 ### Code map
 
@@ -31,10 +33,10 @@ The real 3D map is designed separately from `docs/map-design-brief.md` and plugs
 | `src/ar/session.ts` | The AR view: MindAR, smoothing, sheet found and lost, taps |
 | `src/fallback/viewer.ts` | The no-camera view |
 | `src/stage/map-contract.ts` | The interface between the app and the 3D map |
-| `src/map/` | The 3D map (a placeholder for now) |
+| `src/map/` | The 3D map: the 3D CV in `cv/`, the earlier mind maps beside it (notes in `src/map/NOTES.md`) |
 | `src/ui/` | The HTML card and messages |
 | `src/config.ts` | Every tunable number |
-| `tools/sheet/make-sheet.swift` | Makes the printable sheet (macOS) |
+| `tools/cv/make-cv.swift` | Makes the CV's pictures from the PDF, with the phone number and email blanked (macOS) |
 | `tools/target-lab.html` | Compiles and stress-tests the tracking target (dev server only) |
 
 ## Run it locally
@@ -49,7 +51,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build. `npm run sheet` makes the printable sheet (see `docs/make-target.md`).
+`npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build. `npm run cv` makes the CV's pictures (see `docs/make-target.md`).
 
 ## Deploys
 

@@ -1,13 +1,15 @@
 // The AR view. MindAR opens the rear camera and tracks the printed sheet; this
 // class pins the map to the sheet, smooths the movement on top of MindAR's own
 // filter, holds the map still for a moment when the sheet is lost, turns taps
-// into map picks, and resizes the map when the reader pinches.
+// into map picks, resizes the map when the reader pinches and passes one-finger
+// drags on to the map.
 
 import * as THREE from 'three';
 import { MindARThree, type MindARThreeAnchor } from 'mind-ar/dist/mindar-image-three.prod.js';
 import targetUrl from '../assets/sheet/sheet.mind?url';
 import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
+import { DragTurn } from '../stage/drag';
 import { PinchZoom } from '../stage/pinch';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
@@ -38,6 +40,8 @@ export interface ArEvents {
   onTap(id: string | null): void;
   /** The reader pinched (or used the mouse wheel) to resize the map. */
   onZoom(): void;
+  /** The reader dragged one finger across the view to turn the map. */
+  onDrag(): void;
 }
 
 let targetRequest: Promise<string> | null = null;
@@ -70,6 +74,13 @@ async function fetchTarget(): Promise<string> {
   const looksCompiled = first !== undefined && ((first >= 0x80 && first <= 0x8f) || first === 0xde || first === 0xdf);
   if (!looksCompiled) throw new Error('The tracking file is not a compiled .mind file.');
   return URL.createObjectURL(blob);
+}
+
+/** Adds config.camera's size to MindAR's camera request, which asks for none (so phones give 640 x 480). */
+function withCameraSize(constraints?: MediaStreamConstraints): MediaStreamConstraints | undefined {
+  const size = config.camera;
+  if (!size || !constraints || typeof constraints.video !== 'object') return constraints;
+  return { ...constraints, video: { ...constraints.video, width: { ideal: size.width }, height: { ideal: size.height } } };
 }
 
 function cameraErrorName(error: unknown): string {
@@ -108,6 +119,7 @@ export class ArSession {
   private readonly raycaster = new THREE.Raycaster();
   private tap: TapDetector | null = null;
   private pinch: PinchZoom | null = null;
+  private dragTurn: DragTurn | null = null;
   private map: MapModule | null = null;
   private stream: MediaStream | null = null;
 
@@ -190,6 +202,12 @@ export class ArSession {
     return this.zoomShown;
   }
 
+  /** The camera picture's size, as the camera reports it (for ?debug), or '' before it opens. */
+  get cameraSize(): string {
+    const settings = this.stream?.getVideoTracks()[0]?.getSettings();
+    return settings?.width && settings.height ? `${settings.width}x${settings.height}` : '';
+  }
+
   /** Hands the map to the session, which places it on the sheet and disposes of it in stop(). */
   attach(map: MapModule): void {
     this.map = map;
@@ -220,7 +238,7 @@ export class ArSession {
 
     media.getUserMedia = async (constraints?: MediaStreamConstraints): Promise<MediaStream> => {
       try {
-        const stream = await previous.call(media, constraints);
+        const stream = await previous.call(media, withCameraSize(constraints));
         if (this.stopped) {
           // Closed while the permission prompt was up: hand the camera straight back.
           stream.getTracks().forEach((track) => track.stop());
@@ -271,6 +289,7 @@ export class ArSession {
     }
     this.tap = new TapDetector(this.container, this.handleTap);
     this.pinch = new PinchZoom(this.container, this.handleZoom);
+    this.dragTurn = new DragTurn(this.container, this.handleDrag);
     this.mindar.renderer.setAnimationLoop(this.frame);
   }
 
@@ -283,6 +302,8 @@ export class ArSession {
     this.tap = null;
     this.pinch?.dispose();
     this.pinch = null;
+    this.dragTurn?.dispose();
+    this.dragTurn = null;
     const renderer = this.mindar.renderer;
     renderer.setAnimationLoop(null);
     // MindAR's stop() throws until its start() has finished; if it is still starting, start() calls this when it returns.
@@ -343,7 +364,7 @@ export class ArSession {
   }
 
   private readonly handleTap = (ndc: THREE.Vector2): void => {
-    if (!this.map || !this.shown) {
+    if (!this.map || (!this.shown && !this.map.holding)) {
       this.events.onTap(null);
       return;
     }
@@ -356,6 +377,14 @@ export class ArSession {
     if (!this.shown) return; // nothing on screen to resize
     this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget * factor, config.zoom.min, config.zoom.max);
     this.events.onZoom();
+  };
+
+  /** One finger: the map turns itself (if it can), and eases back when the finger lifts. */
+  private readonly handleDrag = (dx: number, dy: number, done: boolean): void => {
+    if (!this.map?.drag) return;
+    if (!this.shown && !done) return; // nothing on screen to turn
+    this.map.drag(dx, dy, done);
+    if (!done) this.events.onDrag();
   };
 
   private readonly frame = (now: number): void => {
@@ -387,7 +416,7 @@ export class ArSession {
     }
     this.updateFacing(dt);
 
-    this.map?.update({ dt, time: this.time, camera: this.mindar.camera });
+    this.map?.update({ dt, time: this.time, camera: this.mindar.camera, scale: this.zoomShown });
     this.mindar.renderer.render(this.mindar.scene, this.mindar.camera);
   };
 

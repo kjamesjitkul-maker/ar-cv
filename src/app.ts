@@ -21,13 +21,13 @@ interface NavState {
 }
 
 const SCAN_HELP_AFTER_MS = 15_000; // offer the no-camera view if the sheet is not found by then
-const ZOOM_HINT_MS = 5000; // "Pinch to zoom" shows this long after the sheet is first found, or until the first pinch
+const ZOOM_HINT_MS = 5000; // the gestures hint shows this long after the sheet is first found, or until the first gesture
 
 const fallbackMessages: Record<ArProblem, string> = {
-  denied: 'Camera access is off, so here is the map without the camera. To use AR, allow the camera for this site, then tap Use camera.',
-  'no-camera': 'No camera could be opened, so here is the map without it.',
-  unsupported: 'This browser cannot use the camera here, so here is the map without it.',
-  engine: 'AR could not start on this device, so here is the map without the camera.',
+  denied: 'Camera access is off, so here it is without the camera. To use AR, allow the camera for this site, then tap Use camera.',
+  'no-camera': 'No camera could be opened, so here it is without one.',
+  unsupported: 'This browser cannot use the camera here, so here it is without the camera.',
+  engine: 'AR could not start on this device, so here it is without the camera.',
 };
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -85,7 +85,7 @@ export class App {
     byId('scan-preview').addEventListener('click', () => void this.openPreview());
     byId('close-view').addEventListener('click', () => this.requestLanding());
     // The no-camera view zooms with a pinch on a touch screen, and with the wheel or a trackpad pinch on a computer.
-    if (!window.matchMedia('(pointer: coarse)').matches) byId('drag-hint').textContent = 'Drag to turn · scroll to zoom';
+    if (!window.matchMedia('(pointer: coarse)').matches) byId('drag-hint').textContent = 'Click to read · drag to turn · scroll to zoom';
     // Remember where taps start, so a card can grow out of the tapped point.
     this.stage.addEventListener('pointerdown', (event) => (this.pointer = { x: event.clientX, y: event.clientY }), {
       capture: true,
@@ -195,7 +195,7 @@ export class App {
       console.error('[preview]', error);
       this.goLanding();
       history.replaceState(null, '');
-      this.landingNote.textContent = 'This device cannot show 3D graphics, so the map cannot open here.';
+      this.landingNote.textContent = 'This device cannot show 3D graphics, so the 3D view cannot open here.';
       this.landingNote.hidden = false;
     }
   }
@@ -268,6 +268,9 @@ export class App {
         if (live() && id) this.handleTap(id);
       },
       onZoom: () => {
+        if (live()) this.endZoomHint();
+      },
+      onDrag: () => {
         if (live()) this.endZoomHint();
       },
     };
@@ -381,7 +384,8 @@ export class App {
         const calls = renderer ? renderer.info.render.calls : 0;
         const tracking = this.session ? (this.session.tracking ? 'yes' : 'no') : '-';
         const scale = (this.session?.mapScale ?? config.mapScale).toFixed(2);
-        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking} · size ${scale}\n${settings}`;
+        const camera = this.session?.cameraSize ? ` · camera ${this.session.cameraSize}` : '';
+        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking} · size ${scale}${camera}\n${settings}`;
       }
       requestAnimationFrame(tick);
     };

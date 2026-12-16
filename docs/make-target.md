@@ -1,31 +1,30 @@
-# Rebuilding the printed sheet and its tracking target
+# Rebuilding the CV's pictures and its tracking target
 
-The printed AR sheet and the tracking target are a matched pair. Any change to the sheet (the URL in the QR code, the label, the CV underneath, the graphics) means making both again and reprinting. Old printouts stop working once the new target is deployed.
+Since 16 Dec 2026 the app tracks James's CV itself: the page a recruiter has open on a laptop or printed out. There is no special AR sheet any more. The 3D copy that comes out of the page (`src/map/cv/`) and the tracking target are made from the same PDF, so any change to the CV (new text, a new layout, the QR code) means making both again. Once the new target is deployed, the old CV stops working with the app.
 
-Needs a Mac (the sheet script uses Apple's own frameworks) and Node 24.
+Needs a Mac (the script uses Apple's own frameworks) and Node 24.
 
-## 1. Make the sheet
+## 1. Make the pictures
 
-Put the CV as a PDF at `private/cv.pdf`. The `private/` folder is git-ignored, so the CV never goes into the public repo.
+Put the CV as a one-page PDF at `private/cv.pdf`. The `private/` folder is git-ignored, so the PDF itself never goes into the public repo.
 
 ```bash
-npm run sheet
+npm run cv
 ```
 
-This runs `tools/sheet/make-sheet.swift` and takes a few seconds. It writes:
+This runs `tools/cv/make-cv.swift` and takes about 10 seconds. It first blanks the phone number and the email address: it finds them in the PDF's own text and covers them with white. Then it checks, with Apple's text recognition, that neither can be read in the pictures, and stops without writing anything if one can. James agreed on 16 Dec 2026 that the rest of the CV may be public. It writes:
 
 | File | What it is | In git? |
 | --- | --- | --- |
-| `private/ar-sheet.pdf` | The sheet to print | No |
-| `private/ar-sheet-preview.png` | A preview to look at | No |
-| `src/assets/sheet/sheet.png` | The tracking image: exactly what is printed, 1000 px wide | Yes, public |
-| `src/assets/sheet/paper.jpg` | The same picture, used as the paper in the no-camera view | Yes, public |
+| `src/assets/cv/page.png` | The page for the 3D copy, 2048 px wide, a 64-colour palette PNG | Yes, public |
+| `src/assets/cv/layout.json` | Each part's box on the page (photo, name, headings, sections) | Yes, public |
+| `src/assets/sheet/sheet.png` | The tracking image, 1000 px wide | Yes, public |
+| `src/assets/sheet/paper.png` | The same page, used as the paper in the no-camera view | Yes, public |
+| `private/cv-layout.png` | The page with every part's box drawn on it, to check | No |
 
-It then checks that the QR code still decodes from a sharp, a small and an out-of-focus copy of the sheet, and fails if any check fails.
+The parts start as rough boxes in millimetres in `tools/cv/regions.json`; the script shrinks each to the ink inside it. When the CV's layout changes, move the rough boxes so each still holds its part, run the script again and look at `private/cv-layout.png`: every box should hold one whole part and nothing of its neighbours.
 
-The settings are at the top of the script: the URL, the label text, the seed for the pattern of shapes, the blur and fade of the CV, the QR code size, the margin and the spacing between shapes. A different seed gives a different pattern.
-
-Before you commit, open `src/assets/sheet/sheet.png` and make sure nothing on it is readable or private: it is published with the site.
+Before you commit, open `src/assets/cv/page.png` and make sure no phone number or email address can be read.
 
 ## 2. Compile and test the tracking target
 
@@ -36,19 +35,18 @@ npm run dev
 Open http://localhost:5173/tools/target-lab.html?auto in the browser. The lab:
 
 1. compiles `sheet.png` into a MindAR target (about 25 seconds);
-2. films the sheet with a simulated phone camera from 16 views (near, far, tilted, turned, dim, out of focus, close on a corner) and 5 moving sequences, and runs MindAR's own detector and tracker on each;
+2. films the page with a simulated phone camera from 16 views (near, far, tilted, turned, dim, out of focus, close on a corner) and 5 moving sequences, and runs MindAR's own detector and tracker on each;
 3. shows a table with the tracked points and how far MindAR's idea of the page corners is from the real corners.
 
-Every row should say PASS. If one fails, change the sheet (for example, a different seed or bolder shapes) and start again from step 1.
+A plain CV is harder to track than a pattern made for it: on 16 Dec 2026 it was found in every view, but close-ups and steep tilts failed for lack of tracked points, while whole-page views from 40 to 65 cm passed. That is enough for the 3D CV, which never needs the phone close (a tapped section comes to the camera). A big QR code on the CV adds features and should help.
 
-When everything passes, click **Save**. The lab writes the compiled target to `src/assets/sheet/sheet.mind`. To test another image without saving it, add `&img=/private/other.png` to the address.
+Click **Save** to write the compiled target to `src/assets/sheet/sheet.mind`; `?auto&save` saves on its own when the tests end. To test another image without saving it, add `&img=/private/other.png` to the address.
 
 ## 3. Check it in the app
 
-Open http://localhost:5173/?fakecam&debug and tap **Start AR**. The simulated camera films the new sheet on a 16-second loop. The blue page fill should sit exactly on the paper whenever the camera holds still.
+Open http://localhost:5173/?fakecam=screen&debug and tap **Start AR**. The simulated camera films the CV on a laptop screen on a 16-second loop (`?fakecam` alone films it lying on a desk). The blue page fill should sit exactly on the page whenever the camera holds still, and the copy should come straight out of it.
 
-## 4. Print, commit, deploy
+## 4. Commit and deploy
 
-1. Print `private/ar-sheet.pdf` on A4 at 100% ("Actual size", never "Fit to page"). Black and white is fine. Matte paper tracks better than glossy.
-2. Commit `src/assets/sheet/sheet.png`, `paper.jpg` and `sheet.mind`, and push to `main`. The deploy takes a few minutes.
-3. Test the new printout with the phone against the live site.
+1. Commit `src/assets/cv/`, `src/assets/sheet/sheet.png`, `paper.png` and `sheet.mind`, and push to `main`. The deploy takes a few minutes.
+2. Open the new CV on a laptop (or print it at 100 %) and test it with the phone against the live site.

@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import paperUrl from '../assets/sheet/paper.jpg?url';
+import paperUrl from '../assets/sheet/paper.png?url';
 import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
 import { addDebugHelpers, addLights } from '../stage/space';
@@ -21,9 +21,9 @@ export interface PreviewEvents {
 
 /** The map's size over the sheet, as in the AR view; the framing below is in map units and scales with it. */
 const SCALE = config.mapScale;
-const LOOK_AT = new THREE.Vector3(0, 0.3 * SCALE, 0); // a little below the map's centre, so the sheet stays in view
-const FIT_RADIUS = 0.75 * SCALE; // keep a sphere this big around LOOK_AT in view: the whole map
-const NEAREST = FIT_RADIUS * 1.2; // pinching in stops here, just outside the map
+/** The mind maps' framing, for maps that do not give their own (MapModule.view): a little below the map's centre, so the sheet stays in view. */
+const DEFAULT_VIEW = { target: [0, 0.3, 0] as [number, number, number], radius: 0.75 };
+const NEAREST = 1.2; // pinching in stops at this many times the fitted radius, just outside the map
 const FARTHEST = 1.6; // pinching out stops at this many times the distance that fits the map
 const IDLE_RESUME_MS = 4000; // the slow spin resumes this long after the last drag
 
@@ -57,6 +57,9 @@ export class PreviewViewer {
   private readonly raycaster = new THREE.Raycaster();
   private readonly resizeObserver: ResizeObserver;
   private readonly reducedMotion: boolean;
+  /** Where the camera turns round, and the radius of the sphere round it that fits on screen (in the scene's units). */
+  private readonly lookAt = new THREE.Vector3().fromArray(DEFAULT_VIEW.target).multiplyScalar(SCALE);
+  private fitRadius = DEFAULT_VIEW.radius * SCALE;
   private map: MapModule | null = null;
   private dragged = false;
   private hovered: string | null = null;
@@ -99,7 +102,7 @@ export class PreviewViewer {
 
     // Start from the reader's side of the sheet (its bottom edge), looking down at about 35 degrees.
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.copy(LOOK_AT);
+    this.controls.target.copy(this.lookAt);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false; // two fingers only zoom
@@ -124,6 +127,12 @@ export class PreviewViewer {
   attach(map: MapModule): void {
     this.map = map;
     this.sizer.add(map.root);
+    if (map.view) {
+      this.lookAt.fromArray(map.view.target).multiplyScalar(SCALE);
+      this.fitRadius = map.view.radius * SCALE;
+      this.controls.target.copy(this.lookAt);
+      this.fit(true);
+    }
   }
 
   start(): void {
@@ -167,12 +176,12 @@ export class PreviewViewer {
 
     const vertical = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
-    const distance = FIT_RADIUS / Math.sin(Math.min(vertical, horizontal) / 2);
-    this.controls.minDistance = Math.min(NEAREST, distance);
+    const distance = this.fitRadius / Math.sin(Math.min(vertical, horizontal) / 2);
+    this.controls.minDistance = Math.min(this.fitRadius * NEAREST, distance);
     this.controls.maxDistance = distance * FARTHEST;
     if (initial) {
       const polar = THREE.MathUtils.degToRad(55);
-      this.camera.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(LOOK_AT);
+      this.camera.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(this.lookAt);
       this.controls.update();
     }
   }
@@ -231,7 +240,7 @@ export class PreviewViewer {
       this.raycaster.setFromCamera(this.pointer, this.camera);
       this.setHovered(this.map.pick(this.raycaster));
     }
-    this.map?.update({ dt, time: this.time, camera: this.camera });
+    this.map?.update({ dt, time: this.time, camera: this.camera, scale: SCALE });
     this.renderer.render(this.scene, this.camera);
   };
 }

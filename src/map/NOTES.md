@@ -1,14 +1,81 @@
 # 3D map: design notes
 
-The map for the AR CV, built from `docs/map-design-brief.md` and delivered as `docs/map-export.md` asks.
-Placeholder content in the repo; James's own text shows only on the dev server (see Content, under the
-brain's three parts). three.js 0.161.0 with no add-ons and no asset files: everything is drawn in code.
+The map for the AR CV. Since 16 Dec 2026 the default is the 3D CV (`cv/`, next section): an exact copy
+of James's CV that comes out of the page towards the reader. The earlier mind maps, built from
+`docs/map-design-brief.md`, stay reachable with `?map=` for comparison; their placeholder content is in
+the repo and James's own text shows only on the dev server (see Content, under the brain's three parts).
+three.js 0.161.0 with no add-ons.
+
+## The 3D CV (`cv/`, the default)
+
+James, 16 Dec 2026: no special printout any more. A normal CV (a PDF on a laptop, or paper) carries a big
+QR code; scanning it opens the site, which asks the reader to point the phone at the CV, and "imagine
+like a movie, 3D movie": an exact copy of the page comes out of it, bigger, so the reader steps back to
+take it in, then moves closer to read. He chose it over the brain ("scratch the 3D brain design") and
+asked for more designs in this direction, hence three looks:
+
+| Look | `?map=` | What it does |
+| --- | --- | --- |
+| Pop-out | `cv` (default) | The copy keeps the page's layout and comes apart in depth towards the reader: blocks 0.045 page widths out, headings 0.085, the title 0.1, the name 0.13, the photo 0.17; the header sits 0.05 further out and the right-hand column 0.025 further than the left. Soft shadows on the page behind. |
+| Wall | `cv-wall` | The sections spread apart (1.45 times across, 1.16 times up) into a wall that curves round the reader, each turned to face them and on its own paper panel; the copy's page fades out once they have lifted off, so no half-seen text shows between them and no panel is cut by it. |
+| Hologram | `cv-holo` | The pop-out as glowing cyan type on dark glass, with drifting scan lines. Dark glass rather than added light, so it also reads over a bright laptop screen. |
+
+How it plays (`cv/cv-map.ts`, timings at the top):
+
+1. Found: a light sweeps down the page (0.6 s) while the copy lies exactly on the real page.
+2. The copy lifts off (1.45 s, a slight overshoot), turns to face the reader and grows. At rest it is 1.1
+   times the page's width (0.55 map units at the app's default map scale of 2) and its centre sits 32 %
+   of the way from the page to the phone, so from where the reader stood it looks about 1.6 times as big
+   as the page and most readers step back.
+3. Its layers come apart, top to bottom (1.2 s each, 0.06 s apart). The emptied places on the page keep a
+   faint imprint.
+4. Then it floats and sways slowly. Reduced motion: no sweep, flight or idle motion, only fades; a section
+   brought close cross-fades.
+
+Rest pose: worked out once from where the phone is when the page is found (and again when it is found
+after being lost), then fixed to the page, so the reader can move round it and see it in depth. It faces
+the phone; its up is the phone's up, or the page's top when the two are within 35°, so it reads upright
+whether the CV lies on a desk or stands on a laptop screen. It never faces the page more flatly than a
+facing direction 0.3 high, and its lowest corner stays 0.03 sheet widths above the page. Pinching resizes
+the copy about its own centre, which stays where it is in the room: the app's map scale multiplies its
+width (0.5 to 6).
+
+Tap a section: it flies to the camera (about 0.5 s) and stays there as a reading card on paper, centred,
+up to 90 % of the view's width and 62 % of its height, with "Tap anywhere to put it back" under it; the
+rest dims to 20 %. It stays when the page leaves the camera (`holding` in the contract lets taps through),
+so the reader can lower the phone to read. Sections: the header (photo, name, title), Contact, Education,
+Skills, Tools, AI tools, Languages, each experience item and Reference; the lone Experience heading cannot
+be brought close. The app's HTML cards are not used: the copy is the content.
+
+Drag (AR only): turns the copy up to 66° each way, and 34° up or down, to show its layers from the side;
+it springs back when let go. The no-camera view turns its camera instead.
+
+The page picture and the parts' boxes come from `npm run cv` (`tools/cv/make-cv.swift`, run on
+`private/cv.pdf`): it blanks the phone number and email address (found by searching the PDF's text, then
+covered with white), checks with text recognition that neither can be read before it writes anything, and
+writes `src/assets/cv/page.png` (2048 px wide, a 64-colour palette PNG of about 400 kB),
+`src/assets/cv/layout.json` (each part's box, from the rough boxes in `tools/cv/regions.json` snapped to
+the ink), the tracking picture `src/assets/sheet/sheet.png`, the no-camera view's paper
+`src/assets/sheet/paper.png`, and a check overlay in `private/cv-layout.png`. James agreed (16 Dec 2026)
+that everything on the CV except the phone number and email address may be public.
+
+Measured with the target lab (the plain CV, 640 × 480): found in all 16 single views, but only 6 pass every
+check. The plain CV has few tracking points (32 on the 256 px copy, 13 on the 128 px copy), so close-ups
+(22 cm, half the page, a corner) and steep tilts (60°) lose it, while whole-page views at 40 to 65 cm and
+30° tilts work. Hence sections come close by tapping, so nobody has to move the phone close; the camera
+now asks for 1280 × 720 (`?res=`); and the QR code James adds to the CV will add features to track.
+
+Not checked yet: on an iPhone; the copy's size and distance in a real room; reading speed of the close-up.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `index.ts` | `createMap()`: reads `?map=` from the address and loads that concept, the crown by default (see Concepts). |
+| `index.ts` | `createMap()`: reads `?map=` from the address and loads that look, the 3D CV by default. |
+| `cv/cv-map.ts` | The 3D CV: the copy's rest pose, the found choreography, idle motion, sections brought close, drag, `pick()` and `tap()`. |
+| `cv/looks.ts` | The three looks' numbers: size, how far out, where each section rests, depth per kind of piece. |
+| `cv/shaders.ts` | Paper cards, floating type (colour to alpha against white), the round photo, soft shadows (the type's own shape, blurred by reading a smaller mip level), the page with emptied slots, and the hologram variant. |
+| `cv/assets.ts` | Loads the page picture and the parts' boxes (`src/assets/cv/`). |
 | `concepts/crown.ts` | The crown, the Decided design: the `GlassMap` class. Builds the sprites and meshes; each frame runs the fades, the grow-in, idle motion, focus, hover and the depth cue, and keeps everything inside the allowed space; answers `pick()`; compiles the shaders early; frees everything in `dispose()`. |
 | `core.ts` | `ConceptMap`: the same jobs for the six other concepts, which only add their look. For a concept that shows the CV's parts (the brain) it also makes a sprite per part, passes taps on to the concept (`tap()`) and swaps the photo's label for "‹ Back". |
 | `concepts/*.ts` | One file per concept (brain, synapse, hologram, tree, galaxy, orbits), its numbers at the top; `shared.ts` holds their helpers. |

@@ -11,13 +11,13 @@
 ## Status
 
 - Phase 0 (set-up): done. Live at https://kjamesjitkul-maker.github.io/ar-cv/. Passed on James's iPhone 16 on 2026-12-15, opened from a Camera QR scan: all seven checks green, including the tracking engine self-test.
-- Phase 1 (tracking test plus the whole AR shell): built on 2026-12-15 and tested in the browser with the simulated camera (`?fakecam`). Waiting for James's iPhone test with the printed sheet (`private/ar-sheet.pdf`).
-- The 3D map is built and lives in `src/map/` (made in separate sessions from `docs/map-design-brief.md`). Its design, measurements and open questions are in `src/map/NOTES.md`. `?map=<id>` picks one of seven looks: the crown (glass bubbles round the photo, the brief's Decided design, still the default) or one of six concepts: `brain`, `synapse`, `hologram`, `tree`, `galaxy`, `orbits`.
-- James chose the brain (2026-12-15): a see-through brain of glowing dots, with the CV in three parts to dive into (Background, Obsessions, What's next), up to 15 items and at most 6 per part. James agreed to the three Decided points it changes; they are listed in `src/map/NOTES.md`. Try it with `?map=brain` in AR or `?preview&map=brain` without the camera.
-- Map size (James, 2026-12-16): the map shows at 2× its designed size, and in AR a two-finger pinch resizes it from 0.5× to 6×. See the technical notes.
-- Content: the repo and the live site show placeholder labels only ("Obsessions 1" and so on). James's own labels and card drafts are in the git-ignored `private/content.ts` and show only on the dev server until he approves them.
-- All of the above is on `main` and live since 2026-12-16 (`557ce45`). Not yet tried on James's iPhone: the brain, the bigger size and the pinch.
-- Open decisions for James: the start size; whether the brain replaces the crown as the default (the printed sheet's QR code opens the default); approving the card text; and whether the map stays on screen when the sheet leaves the camera, using the phone's motion sensors (that changes the Decided "page lost" rule and adds a second permission prompt).
+- Phase 1 (tracking test plus the whole AR shell): built on 2026-12-15 and tested in the browser with the simulated camera (`?fakecam`).
+- James's iPhone test of the live brain (2026-12-16): pinch to zoom smooth; taps worked; the 2× start size too small; jittery or lost when he stepped back; and he wanted to move the map with his finger. Since then the camera asks for 1280 × 720 instead of MindAR's 640 × 480 (`?res=`), and one finger turns the map (`map.drag`). Neither is tried on the iPhone yet.
+- New direction (James, 2026-12-16): no special printout. His normal CV, open on a laptop or printed, carries a big QR code; the app tracks the CV itself, and an exact copy of the page comes out of it towards the reader, bigger, like a 3D film. He dropped the brain for it. This is the 3D CV in `src/map/cv/`, the default look; `?map=cv-wall` and `?map=cv-holo` are two variations, and the mind maps stay reachable with `?map=` (crown, brain, synapse, hologram, tree, galaxy, orbits). Design and numbers: `src/map/NOTES.md`.
+- The phone number and email address are blanked in every public copy of the CV (James, 2026-12-16); everything else on the CV may be public. `npm run cv` makes the pictures from `private/cv.pdf` and refuses to write if either can still be read (`docs/make-target.md`).
+- The 3D CV is built and tested with the simulated camera on 2026-12-16, on branch `claude/modest-yonath-6c3526`; not merged, deployed or tried on the iPhone. `main` and the live site still show the brain era (`557ce45`, `817f904`).
+- The brain's card drafts stay in the git-ignored `private/content.ts` (dev server only). The 3D CV does not use cards: the CV is the content, so the drafts' open questions matter only if the brain comes back.
+- Open decisions for James: the copy's start size (`?size=`); which look (pop-out, wall or hologram); where the QR code goes on his CV (then `npm run cv` and the target lab again); whether the phone and email icons stay next to the blanked text; whether to delete the mind-map concepts; and whether the copy stays on screen when the CV leaves the camera, using the phone's motion sensors (that changes the Decided "page lost" rule and adds a second permission prompt).
 
 ## Technical notes
 
@@ -33,12 +33,16 @@
 - MindAR's `start()` hangs for ever if the target fails to load, and it hides why the camera failed. `src/ar/session.ts` therefore preloads the target as a checked object URL, wraps `getUserMedia` during start to read the error name, and fails start on an unhandled rejection or 30 s after the camera opens.
 - MindAR's `stop()` leaves its worker running; the session terminates it. Each view creates its own WebGLRenderer and forces context loss when closed (iOS limits WebGL contexts).
 - `?fakecam` (src/dev/fake-camera.ts) is loaded only under `import.meta.env.DEV`; check that the production build contains no "fakecam".
-- `src/map/index.ts` reads `?map=` and loads only the chosen concept's file; no id or an unknown one gives the crown.
+- `src/map/index.ts` reads `?map=` and loads only the chosen look's files; no id or an unknown one gives the 3D CV (`cv`).
+- The 3D CV samples `src/assets/cv/page.png` as stored sRGB (`NoColorSpace`) and its shaders write sRGB straight out, so the copy matches the page exactly: never add three's colour-space conversion to them. Its rest pose follows the phone for the first 1.3 s after the CV is found, because MindAR's first pose is rough.
+- The contract grew three optional parts on 2026-12-16: `drag()` (one finger, AR only), `view` (the no-camera view's framing) and `holding` (a section brought close stays after the page is lost, and taps still reach the map). `MapFrame.scale` gives the map scale each frame.
+- `?fakecam=screen` films the CV upright on a laptop screen instead of flat on a desk. Demo recordings use a virtual clock (git-ignored `.claude/record-cv.mjs`).
+- After a build, also search `dist/` for the phone number and email address in `private/cv.pdf`: neither may appear.
 - `private/content.ts` (git-ignored) replaces the placeholder content on the dev server only (`src/content/local.ts`, behind `import.meta.env.DEV`). After a build, search `dist/` for a few words of the drafts: none may appear.
 - In Claude's hidden browser pane the page runs at 1 to 3 frames a second and MindAR takes one to two minutes to start. Drive animations on a virtual clock when recording a demo.
-- The sheet and its target: `npm run sheet`, then `/tools/target-lab.html?auto` on the dev server, then Save (docs/make-target.md).
+- The CV's pictures and its target: `npm run cv`, then `/tools/target-lab.html?auto` on the dev server, then Save (docs/make-target.md).
 
 ## Commands
 
-- `npm run dev`, `npm run build` (type-check and build), `npm run preview`, `npm run typecheck`.
+- `npm run dev`, `npm run build` (type-check and build), `npm run preview`, `npm run typecheck`, `npm run cv` (the CV's pictures, on a Mac).
 - Node 24, from `.nvmrc`. CI installs with `npm ci --ignore-scripts`.

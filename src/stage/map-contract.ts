@@ -64,6 +64,12 @@ export interface MapFrame {
   time: number;
   /** The camera drawing this frame. Turn the photo and the labels towards its world position. */
   camera: Camera;
+  /**
+   * How many sheet widths one map unit is right now: config.mapScale, then the reader's pinch in AR.
+   * A map that starts from the real paper (the 3D CV peels off the page) needs it to match the sheet;
+   * other maps can ignore it.
+   */
+  scale: number;
 }
 
 /** The id pick() returns, and focus() accepts, for the photo in the centre. */
@@ -108,6 +114,23 @@ export interface MapModule {
   focus(id: string | null): void;
   /** Optional. Desktop no-camera view only: the node under the mouse pointer (as pick() found it), or null. Light it up slightly. */
   hover?(id: string | null): void;
+  /**
+   * Optional. AR only: one finger dragging across the view (James, 16 Dec 2026: drag turns the map).
+   * dx and dy: how far the finger moved since the last call, as a fraction of the view's height, with
+   * right and down positive. done: the finger lifted, or a second finger turned the drag into a pinch.
+   * The no-camera view turns its own camera instead.
+   */
+  drag?(dx: number, dy: number, done: boolean): void;
+  /**
+   * Optional. True while the map still shows something after hide(), such as a section of the 3D CV
+   * brought close to read: in AR, taps then still reach pick() and tap() while the sheet is lost.
+   */
+  readonly holding?: boolean;
+  /**
+   * Optional. Where the no-camera view looks, in map units: the point it turns round and the radius
+   * of a sphere round that point that should fit on screen. Without it, the view frames the mind maps.
+   */
+  readonly view?: { target: [number, number, number]; radius: number };
   /** Free every geometry, material and texture. */
   dispose(): void;
 }

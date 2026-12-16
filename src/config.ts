@@ -13,6 +13,13 @@ function numberParam(name: string, fallback: number, min: number, max: number): 
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
+/** ?res=: the camera picture's size in landscape terms, or null for the browser's own default. */
+function cameraSize(raw: string | null): { width: number; height: number } | null {
+  if (raw === '480') return null;
+  if (raw === '1080') return { width: 1920, height: 1080 };
+  return { width: 1280, height: 720 };
+}
+
 /** The smallest and largest the map can be, in map scale (see mapScale). */
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 6;
@@ -38,6 +45,15 @@ export const config = {
 
   /** Never render with more pixels per CSS pixel than this (iPhones report 3). */
   maxPixelRatio: 2,
+
+  /**
+   * The camera picture MindAR tracks in. MindAR asks for none, so phones give 640 x 480, and a sheet a
+   * metre away is then only about 100 px wide: James found tracking shaky and lost when he stepped back
+   * (16 Dec 2026). 1280 x 720 shows the sheet twice as big in pixels on a phone held upright, so it
+   * should track from about twice as far, at some cost in speed. ?res=480 (the old default), 720, 1080.
+   * Ideal values only: a camera that cannot give them gives the nearest it can.
+   */
+  camera: cameraSize(params.get('res')),
 
   tracking: {
     /** MindAR's smoothing filter. Lower cuts jitter when still (MindAR default 0.001). ?mincf= */
