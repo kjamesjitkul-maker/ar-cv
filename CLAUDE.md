@@ -11,8 +11,13 @@
 ## Status
 
 - Phase 0 (set-up): done. Live at https://kjamesjitkul-maker.github.io/ar-cv/. Passed on James's iPhone 16 on 2026-12-15, opened from a Camera QR scan: all seven checks green, including the tracking engine self-test.
-- Phase 1 (tracking test plus the whole AR shell with a placeholder map): built on 2026-12-15 and tested in the browser with the simulated camera (`?fakecam`). Waiting for James's iPhone test with the printed sheet (`private/ar-sheet.pdf`).
-- The 3D map is designed in a separate session from `docs/map-design-brief.md` and delivered per `docs/map-export.md`. Integrate it by replacing `src/map/`.
+- Phase 1 (tracking test plus the whole AR shell): built on 2026-12-15 and tested in the browser with the simulated camera (`?fakecam`). Waiting for James's iPhone test with the printed sheet (`private/ar-sheet.pdf`).
+- The 3D map is built and lives in `src/map/` (made in separate sessions from `docs/map-design-brief.md`). Its design, measurements and open questions are in `src/map/NOTES.md`. `?map=<id>` picks one of seven looks: the crown (glass bubbles round the photo, the brief's Decided design, still the default) or one of six concepts: `brain`, `synapse`, `hologram`, `tree`, `galaxy`, `orbits`.
+- James chose the brain (2026-12-15): a see-through brain of glowing dots, with the CV in three parts to dive into (Background, Obsessions, What's next), up to 15 items and at most 6 per part. James agreed to the three Decided points it changes; they are listed in `src/map/NOTES.md`. Try it with `?map=brain` in AR or `?preview&map=brain` without the camera.
+- Map size (James, 2026-12-16): the map shows at 2× its designed size, and in AR a two-finger pinch resizes it from 0.5× to 6×. See the technical notes.
+- Content: the repo and the live site show placeholder labels only ("Obsessions 1" and so on). James's own labels and card drafts are in the git-ignored `private/content.ts` and show only on the dev server until he approves them.
+- All of the above is on `main` and live since 2026-12-16 (`557ce45`). Not yet tried on James's iPhone: the brain, the bigger size and the pinch.
+- Open decisions for James: the start size; whether the brain replaces the crown as the default (the printed sheet's QR code opens the default); approving the card text; and whether the map stays on screen when the sheet leaves the camera, using the phone's motion sensors (that changes the Decided "page lost" rule and adds a second permission prompt).
 
 ## Technical notes
 
@@ -28,6 +33,9 @@
 - MindAR's `start()` hangs for ever if the target fails to load, and it hides why the camera failed. `src/ar/session.ts` therefore preloads the target as a checked object URL, wraps `getUserMedia` during start to read the error name, and fails start on an unhandled rejection or 30 s after the camera opens.
 - MindAR's `stop()` leaves its worker running; the session terminates it. Each view creates its own WebGLRenderer and forces context loss when closed (iOS limits WebGL contexts).
 - `?fakecam` (src/dev/fake-camera.ts) is loaded only under `import.meta.env.DEV`; check that the production build contains no "fakecam".
+- `src/map/index.ts` reads `?map=` and loads only the chosen concept's file; no id or an unknown one gives the crown.
+- `private/content.ts` (git-ignored) replaces the placeholder content on the dev server only (`src/content/local.ts`, behind `import.meta.env.DEV`). After a build, search `dist/` for a few words of the drafts: none may appear.
+- In Claude's hidden browser pane the page runs at 1 to 3 frames a second and MindAR takes one to two minutes to start. Drive animations on a virtual clock when recording a demo.
 - The sheet and its target: `npm run sheet`, then `/tools/target-lab.html?auto` on the dev server, then Save (docs/make-target.md).
 
 ## Commands
