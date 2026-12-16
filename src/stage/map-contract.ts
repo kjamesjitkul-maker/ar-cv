@@ -77,6 +77,9 @@ export interface MapModule {
    * - 1 unit = the sheet's width (21 cm on A4), so the sheet spans x -0.5 to 0.5 and z -0.707 to 0.707.
    * +Z (the reader's side) is the map's front: with followStrength 1 the app keeps it towards the phone.
    * The app places root on the tracked sheet. Animate root's children, not root itself.
+   * The app also sizes root about the sheet's centre (config.mapScale, and the reader's pinch in AR;
+   * James, 16 Dec 2026), so a map unit can be several sheet widths: keep every size in map units and
+   * work out sizes on screen from the camera, never from a fixed scale.
    */
   readonly root: Object3D;
   /**

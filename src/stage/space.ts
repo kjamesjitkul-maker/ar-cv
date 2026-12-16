@@ -26,8 +26,11 @@ export function addLights(space: THREE.Object3D): void {
   space.add(sky, key, key.target); // the target sits at the sheet's centre
 }
 
-/** ?debug: the sheet's outline and a faint fill on the paper, the axes, the safe space and a 0.1 reference cube. */
-export function addDebugHelpers(space: THREE.Object3D): void {
+/**
+ * ?debug: the sheet's outline and a faint fill on the paper, the axes, the safe space and a 0.1 reference cube.
+ * sized: where the safe space goes when the map is scaled (config.mapScale), so the box stays round the map.
+ */
+export function addDebugHelpers(space: THREE.Object3D, sized: THREE.Object3D = space): void {
   const halfW = 0.5;
   const halfH = config.sheetAspect / 2;
   const fill = new THREE.Mesh(
@@ -49,7 +52,8 @@ export function addDebugHelpers(space: THREE.Object3D): void {
   const safe = new THREE.Box3Helper(SAFE_SPACE, 0xff2d78);
   const cube = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshNormalMaterial());
   cube.position.set(0.35, 0.05, 0.55); // sits on the paper near the bottom-right corner
-  space.add(fill, outline, axes, safe, cube);
+  space.add(fill, outline, axes, cube);
+  sized.add(safe);
 }
 
 /** Frees the geometries, materials and textures under an object. */

@@ -256,9 +256,23 @@ the build has no draft text (checked by searching `dist/`).
 
 Questions 1 to 4 wait until James has picked a concept.
 
+## Size in the room
+
+James asked for the brain much bigger, "filling the room", with pinch to zoom (16 Dec 2026). The map
+itself is unchanged: its allowed space, heights and sizes stay in map units as above. The app scales
+the whole map about the sheet's centre instead (`config.mapScale` in `src/config.ts`, default 2, so
+the brain is about 37 cm long and the map up to 34 cm tall), and in AR a two-finger pinch resizes it
+from 0.5 to 6 (the brain from 9 cm to 1.1 m long). Scaling about the sheet's centre keeps the map
+standing on the paper. Everything in the map already works in map space (the camera, the depth cue,
+the allowed space, line widths, dot sizes and the tap spheres), so nothing here needed to change.
+
+The limit is the tracking, not the map: MindAR follows the sheet, so the sheet must stay in the
+camera's view. At 2 the reader sees the whole brain from about 60 cm. Much bigger, they see part of it
+and stand further back, where an A4 sheet gets harder to track (an A3 print helps).
+
 ## Interface
 
 Changed for the brain's three parts (15 Dec 2026): optional `parts`, `part` and `tap()`, described
-above. If the bubbles should later switch between dark and light glass with the brightness
+above. The app may now scale `root` (16 Dec 2026, see Size in the room); no change for the map. If the bubbles should later switch between dark and light glass with the brightness
 of the camera picture, an optional `setTheme('dark' | 'light')` on `MapModule` would let the app tell
 the map; the glass would then be drawn in both styles at load.

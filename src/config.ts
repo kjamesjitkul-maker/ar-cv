@@ -13,9 +13,28 @@ function numberParam(name: string, fallback: number, min: number, max: number): 
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
+/** The smallest and largest the map can be, in map scale (see mapScale). */
+const SCALE_MIN = 0.5;
+const SCALE_MAX = 6;
+
 export const config = {
   /** Height ÷ width of the printed sheet (A4 portrait). */
   sheetAspect: 297 / 210,
+
+  /**
+   * How big the map is over the sheet: one map unit is this many sheet widths when a view opens.
+   * The map was designed at 1 (the brain about 18 cm long); James asked for it much bigger on
+   * 16 Dec 2026, so 2 (about 37 cm long, 34 cm tall). The no-camera view uses it too, so both views
+   * show the same map on the same sheet. ?size=
+   */
+  mapScale: numberParam('size', 2, SCALE_MIN, SCALE_MAX),
+
+  /**
+   * Pinching with two fingers in the AR view (or the mouse wheel on a computer) resizes the map about
+   * the sheet's centre, between these map scales. followRate: how quickly the map follows, per second.
+   * The no-camera view zooms its camera instead (OrbitControls' own pinch).
+   */
+  zoom: { min: SCALE_MIN, max: SCALE_MAX, followRate: 22 },
 
   /** Never render with more pixels per CSS pixel than this (iPhones report 3). */
   maxPixelRatio: 2,

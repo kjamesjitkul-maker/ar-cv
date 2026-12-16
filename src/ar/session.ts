@@ -1,13 +1,14 @@
 // The AR view. MindAR opens the rear camera and tracks the printed sheet; this
 // class pins the map to the sheet, smooths the movement on top of MindAR's own
-// filter, holds the map still for a moment when the sheet is lost, and turns
-// taps into map picks.
+// filter, holds the map still for a moment when the sheet is lost, turns taps
+// into map picks, and resizes the map when the reader pinches.
 
 import * as THREE from 'three';
 import { MindARThree, type MindARThreeAnchor } from 'mind-ar/dist/mindar-image-three.prod.js';
 import targetUrl from '../assets/sheet/sheet.mind?url';
 import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
+import { PinchZoom } from '../stage/pinch';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 
@@ -35,6 +36,8 @@ export interface ArEvents {
   onLost(): void;
   /** A tap on the view: the id of the node it hit, or null. */
   onTap(id: string | null): void;
+  /** The reader pinched (or used the mouse wheel) to resize the map. */
+  onZoom(): void;
 }
 
 let targetRequest: Promise<string> | null = null;
@@ -97,10 +100,14 @@ export class ArSession {
   private readonly space = mapSpaceForAnchor();
   /** Turns the map towards the phone when config.followStrength > 0. */
   private readonly facing = new THREE.Group();
-  /** ?debug helpers, shown only while MindAR reports the sheet as tracked. */
+  /** Sizes the map about the sheet's centre: config.mapScale, then the reader's pinch. */
+  private readonly sizer = new THREE.Group();
+  /** ?debug helpers, shown only while MindAR reports the sheet as tracked; the allowed space is sized with the map. */
   private readonly debugGroup: THREE.Group | null = null;
+  private readonly sizedDebug: THREE.Group | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private tap: TapDetector | null = null;
+  private pinch: PinchZoom | null = null;
   private map: MapModule | null = null;
   private stream: MediaStream | null = null;
 
@@ -113,6 +120,9 @@ export class ArSession {
   private lastFrame: number | null = null;
   private time = 0;
   private facingAngle = 0;
+  /** The map scale the reader asked for, and the one shown this frame (it eases towards the first). */
+  private zoomTarget = config.mapScale;
+  private zoomShown = config.mapScale;
 
   // Scratch objects, so a frame allocates nothing
   private readonly targetPosition = new THREE.Vector3();
@@ -150,12 +160,16 @@ export class ArSession {
 
     this.display.matrixAutoUpdate = false;
     this.display.visible = false; // until the sheet is first found
+    this.sizer.scale.setScalar(this.zoomShown);
+    this.facing.add(this.sizer);
     this.space.add(this.facing);
     addLights(this.space);
     if (debug) {
       this.debugGroup = new THREE.Group();
-      addDebugHelpers(this.debugGroup);
+      this.sizedDebug = new THREE.Group();
+      addDebugHelpers(this.debugGroup, this.sizedDebug);
       this.space.add(this.debugGroup);
+      this.sizer.add(this.sizedDebug);
     }
     this.display.add(this.space);
     this.mindar.scene.add(this.display);
@@ -171,10 +185,15 @@ export class ArSession {
     return this.anchor.visible;
   }
 
+  /** The map's scale this frame: map units per sheet width (config.mapScale, then the reader's pinch). */
+  get mapScale(): number {
+    return this.zoomShown;
+  }
+
   /** Hands the map to the session, which places it on the sheet and disposes of it in stop(). */
   attach(map: MapModule): void {
     this.map = map;
-    this.facing.add(map.root);
+    this.sizer.add(map.root);
   }
 
   /**
@@ -251,6 +270,7 @@ export class ArSession {
       return;
     }
     this.tap = new TapDetector(this.container, this.handleTap);
+    this.pinch = new PinchZoom(this.container, this.handleZoom);
     this.mindar.renderer.setAnimationLoop(this.frame);
   }
 
@@ -261,6 +281,8 @@ export class ArSession {
     window.clearTimeout(this.lostTimer);
     this.tap?.dispose();
     this.tap = null;
+    this.pinch?.dispose();
+    this.pinch = null;
     const renderer = this.mindar.renderer;
     renderer.setAnimationLoop(null);
     // MindAR's stop() throws until its start() has finished; if it is still starting, start() calls this when it returns.
@@ -329,6 +351,13 @@ export class ArSession {
     this.events.onTap(this.map.pick(this.raycaster));
   };
 
+  /** Pinch: the map grows or shrinks about the sheet's centre, so it always stands on the paper. */
+  private readonly handleZoom = (factor: number): void => {
+    if (!this.shown) return; // nothing on screen to resize
+    this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget * factor, config.zoom.min, config.zoom.max);
+    this.events.onZoom();
+  };
+
   private readonly frame = (now: number): void => {
     const seconds = now / 1000;
     const dt = this.lastFrame === null ? 0 : Math.min(0.1, Math.max(0, seconds - this.lastFrame));
@@ -337,6 +366,8 @@ export class ArSession {
 
     const tracking = this.anchor.visible;
     if (this.debugGroup) this.debugGroup.visible = tracking;
+    if (this.sizedDebug) this.sizedDebug.visible = tracking;
+    this.updateZoom(dt);
     if (tracking) {
       // Ease the shown pose towards the tracked one, so the map glides instead of jittering.
       this.anchor.group.matrix.decompose(this.targetPosition, this.targetQuaternion, this.targetScale);
@@ -359,6 +390,15 @@ export class ArSession {
     this.map?.update({ dt, time: this.time, camera: this.mindar.camera });
     this.mindar.renderer.render(this.mindar.scene, this.mindar.camera);
   };
+
+  /** Eases the shown map scale towards the one the reader pinched to. */
+  private updateZoom(dt: number): void {
+    if (this.zoomShown === this.zoomTarget) return;
+    const k = 1 - Math.exp(-config.zoom.followRate * dt);
+    this.zoomShown += (this.zoomTarget - this.zoomShown) * k;
+    if (Math.abs(this.zoomTarget - this.zoomShown) < this.zoomTarget * 1e-4) this.zoomShown = this.zoomTarget;
+    this.sizer.scale.setScalar(this.zoomShown);
+  }
 
   /** config.followStrength: 0 keeps the map fixed on the paper, 1 turns it to face the phone. */
   private updateFacing(dt: number): void {

@@ -1,6 +1,6 @@
 // Tells a tap from a drag: a tap moves less than config.tap.maxMove px and lifts
-// within config.tap.maxMs. Reports the tap in normalised device coordinates, ready
-// for Raycaster.setFromCamera.
+// within config.tap.maxMs. A second finger makes it a pinch, never a tap. Reports
+// the tap in normalised device coordinates, ready for Raycaster.setFromCamera.
 
 import { Vector2 } from 'three';
 import { config } from '../config';
@@ -25,7 +25,10 @@ export class TapDetector {
   }
 
   private readonly handleDown = (event: PointerEvent): void => {
-    if (!event.isPrimary) return;
+    if (!event.isPrimary) {
+      this.down = null; // a second finger: a pinch
+      return;
+    }
     this.down = { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
   };
 

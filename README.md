@@ -20,6 +20,7 @@ The real 3D map is designed separately from `docs/map-design-brief.md` and plugs
 | `?mincf=` `?beta=` | MindAR's smoothing filter (defaults 0.0005 and 1000) |
 | `?smooth=` | How quickly the map follows the tracked sheet, per second (default 14) |
 | `?face=` | 0 keeps the map fixed on the paper (default), 1 turns it to face the phone |
+| `?size=` | How big the map is over the sheet when a view opens: 1 is the size it was designed at, 2 the default, 0.5 to 6 allowed. In AR, a two-finger pinch then resizes it within that range |
 | `?fakecam` | `npm run dev` only: a simulated camera filming the sheet; `?fakecam=denied` and `?fakecam=none` simulate a refused or missing camera |
 
 ### Code map

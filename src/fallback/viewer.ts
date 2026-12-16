@@ -1,6 +1,8 @@
 // The no-camera view: the same map on a virtual copy of the printed sheet, turned
-// by dragging. Used when the reader taps "View without camera", when AR cannot
-// start, and with ?preview while designing the map. It never loads MindAR.
+// by dragging and zoomed by pinching (or the mouse wheel). Used when the reader taps
+// "View without camera", when AR cannot start, and with ?preview while designing
+// the map. It never loads MindAR. The map has the AR view's size over the sheet
+// (config.mapScale); a pinch here moves the camera instead of resizing the map.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -17,8 +19,12 @@ export interface PreviewEvents {
   onFirstDrag(): void;
 }
 
-const LOOK_AT = new THREE.Vector3(0, 0.3, 0); // a little below the map's centre, so the sheet stays in view
-const FIT_RADIUS = 0.75; // keep a sphere this big around LOOK_AT in view
+/** The map's size over the sheet, as in the AR view; the framing below is in map units and scales with it. */
+const SCALE = config.mapScale;
+const LOOK_AT = new THREE.Vector3(0, 0.3 * SCALE, 0); // a little below the map's centre, so the sheet stays in view
+const FIT_RADIUS = 0.75 * SCALE; // keep a sphere this big around LOOK_AT in view: the whole map
+const NEAREST = FIT_RADIUS * 1.2; // pinching in stops here, just outside the map
+const FARTHEST = 1.6; // pinching out stops at this many times the distance that fits the map
 const IDLE_RESUME_MS = 4000; // the slow spin resumes this long after the last drag
 
 /** A soft shadow under the sheet, drawn once. */
@@ -43,7 +49,9 @@ export class PreviewViewer {
   /** The renderer the map is drawn with. */
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05, 30);
+  private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05 * SCALE, 40 * SCALE);
+  /** Sizes the map over the virtual sheet (config.mapScale), about the sheet's centre. */
+  private readonly sizer = new THREE.Group();
   private readonly controls: OrbitControls;
   private readonly tap: TapDetector;
   private readonly raycaster = new THREE.Raycaster();
@@ -84,17 +92,19 @@ export class PreviewViewer {
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = -0.002;
-    this.scene.add(shadow, paper);
+    this.sizer.scale.setScalar(SCALE);
+    this.scene.add(shadow, paper, this.sizer);
     addLights(this.scene);
-    if (debug) addDebugHelpers(this.scene);
+    if (debug) addDebugHelpers(this.scene, this.sizer);
 
     // Start from the reader's side of the sheet (its bottom edge), looking down at about 35 degrees.
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.copy(LOOK_AT);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.enablePan = false;
+    this.controls.enablePan = false; // two fingers only zoom
     this.controls.rotateSpeed = 0.8;
+    this.controls.zoomSpeed = 1.2;
     this.controls.minPolarAngle = 0.12 * Math.PI;
     this.controls.maxPolarAngle = 0.46 * Math.PI; // never under the paper
     this.controls.autoRotate = !reducedMotion;
@@ -113,7 +123,7 @@ export class PreviewViewer {
   /** Hands the map to the viewer, which shows it at once and disposes of it in stop(). */
   attach(map: MapModule): void {
     this.map = map;
-    this.scene.add(map.root);
+    this.sizer.add(map.root);
   }
 
   start(): void {
@@ -158,8 +168,8 @@ export class PreviewViewer {
     const vertical = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
     const distance = FIT_RADIUS / Math.sin(Math.min(vertical, horizontal) / 2);
-    this.controls.minDistance = distance * 0.45;
-    this.controls.maxDistance = distance * 1.6;
+    this.controls.minDistance = Math.min(NEAREST, distance);
+    this.controls.maxDistance = distance * FARTHEST;
     if (initial) {
       const polar = THREE.MathUtils.degToRad(55);
       this.camera.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(LOOK_AT);

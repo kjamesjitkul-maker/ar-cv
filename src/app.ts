@@ -21,6 +21,7 @@ interface NavState {
 }
 
 const SCAN_HELP_AFTER_MS = 15_000; // offer the no-camera view if the sheet is not found by then
+const ZOOM_HINT_MS = 5000; // "Pinch to zoom" shows this long after the sheet is first found, or until the first pinch
 
 const fallbackMessages: Record<ArProblem, string> = {
   denied: 'Camera access is off, so here is the map without the camera. To use AR, allow the camera for this site, then tap Use camera.',
@@ -64,6 +65,9 @@ export class App {
   private map: MapModule | null = null;
   private pointer: { x: number; y: number } | null = null;
   private scanHelpTimer = 0;
+  private zoomHintTimer = 0;
+  /** The pinch hint has been shown in this AR view. */
+  private zoomHinted = false;
 
   constructor() {
     this.contentReady = loadLocalContent().then((local) => {
@@ -80,6 +84,8 @@ export class App {
     byId('use-camera').addEventListener('click', () => void this.openAr());
     byId('scan-preview').addEventListener('click', () => void this.openPreview());
     byId('close-view').addEventListener('click', () => this.requestLanding());
+    // The no-camera view zooms with a pinch on a touch screen, and with the wheel or a trackpad pinch on a computer.
+    if (!window.matchMedia('(pointer: coarse)').matches) byId('drag-hint').textContent = 'Drag to turn · scroll to zoom';
     // Remember where taps start, so a card can grow out of the tapped point.
     this.stage.addEventListener('pointerdown', (event) => (this.pointer = { x: event.clientX, y: event.clientY }), {
       capture: true,
@@ -222,6 +228,8 @@ export class App {
   private teardown(): void {
     this.cards.closeNow();
     window.clearTimeout(this.scanHelpTimer);
+    this.endZoomHint();
+    this.zoomHinted = false;
     this.session?.stop(); // also disposes the map
     this.session = null;
     this.viewer?.stop();
@@ -259,17 +267,29 @@ export class App {
       onTap: (id) => {
         if (live() && id) this.handleTap(id);
       },
+      onZoom: () => {
+        if (live()) this.endZoomHint();
+      },
     };
   }
 
-  /** Shows or hides the scanning hint. */
+  /** Shows or hides the scanning hint; the first time the sheet is found, shows the pinch hint for a moment. */
   private setTracking(found: boolean): void {
     document.body.dataset.tracking = found ? 'yes' : 'no';
     window.clearTimeout(this.scanHelpTimer);
     document.body.dataset.scanHelp = 'no';
     if (!found) {
       this.scanHelpTimer = window.setTimeout(() => (document.body.dataset.scanHelp = 'yes'), SCAN_HELP_AFTER_MS);
+    } else if (!this.zoomHinted) {
+      this.zoomHinted = true;
+      document.body.dataset.zoomHint = 'yes';
+      this.zoomHintTimer = window.setTimeout(() => this.endZoomHint(), ZOOM_HINT_MS);
     }
+  }
+
+  private endZoomHint(): void {
+    window.clearTimeout(this.zoomHintTimer);
+    delete document.body.dataset.zoomHint;
   }
 
   // --- cards ---
@@ -360,7 +380,8 @@ export class App {
         const renderer = this.session?.renderer ?? this.viewer?.renderer;
         const calls = renderer ? renderer.info.render.calls : 0;
         const tracking = this.session ? (this.session.tracking ? 'yes' : 'no') : '-';
-        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking}\n${settings}`;
+        const scale = (this.session?.mapScale ?? config.mapScale).toFixed(2);
+        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking} · size ${scale}\n${settings}`;
       }
       requestAnimationFrame(tick);
     };

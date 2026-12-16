@@ -260,6 +260,26 @@ body[data-mode="starting"] .status {
   display: block;
 }
 
+/* After the sheet is first found: "Pinch to zoom" for a few seconds, or until the first pinch.
+   It lets touches through to the view underneath. */
+.hud .zoom-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 24px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 400ms var(--ease), visibility 0s linear 400ms;
+}
+
+body[data-mode="ar"][data-tracking="yes"][data-zoom-hint="yes"] .zoom-hint {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 400ms var(--ease), visibility 0s;
+}
+
 /* The scanning hint: a faint page outline and "Point at the CV". */
 .scan,
 .scan-help {

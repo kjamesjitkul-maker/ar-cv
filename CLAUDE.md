@@ -24,6 +24,7 @@
 - MindAR issue #581: tracking may fail on iOS 27 ("Failed to link vertex and fragment shaders"). `src/ar/engine-check.ts` tests this without the camera.
 - The `fs`/`buffer`/`util` "externalized for browser compatibility" build warnings are expected.
 - The app and the 3D map meet only at `src/stage/map-contract.ts`. The map imports nothing else from the app; the app places, smooths and turns `map.root`.
+- The app also sizes the map (James, 16 Dec 2026: "bigger, filling the room"): `config.mapScale` (default 2, `?size=`) scales a group round `map.root` about the sheet's centre, in AR and in the no-camera view. In AR a two-finger pinch (`src/stage/pinch.ts`) resizes it between `config.zoom.min` and `max`; the no-camera view keeps OrbitControls' own pinch, which moves the camera. A second finger cancels a tap. The map's own numbers stay in map units.
 - MindAR's `start()` hangs for ever if the target fails to load, and it hides why the camera failed. `src/ar/session.ts` therefore preloads the target as a checked object URL, wraps `getUserMedia` during start to read the error name, and fails start on an unhandled rejection or 30 s after the camera opens.
 - MindAR's `stop()` leaves its worker running; the session terminates it. Each view creates its own WebGLRenderer and forces context loss when closed (iOS limits WebGL contexts).
 - `?fakecam` (src/dev/fake-camera.ts) is loaded only under `import.meta.env.DEV`; check that the production build contains no "fakecam".
