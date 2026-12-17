@@ -4,7 +4,8 @@
 // Each view gets one browser history entry, and an open card one more, so the
 // phone's back button closes the card first, then the view, without leaving the site.
 
-import type { ArEvents, ArProblem, ArSession } from './ar/session';
+import { askMotion } from './ar/motion';
+import type { ArEvents, ArProblem, ArView } from './ar/types';
 import { config, debug } from './config';
 import { loadLocalContent } from './content/local';
 import { categoryNames, placeholderContent } from './content/placeholder';
@@ -60,7 +61,7 @@ export class App {
   private view: View = 'landing';
   /** Goes up whenever the view changes, so late results from an abandoned start are ignored. */
   private generation = 0;
-  private session: ArSession | null = null;
+  private session: ArView | null = null;
   private viewer: PreviewViewer | null = null;
   private map: MapModule | null = null;
   private pointer: { x: number; y: number } | null = null;
@@ -101,13 +102,15 @@ export class App {
       void this.openPreview();
       return;
     }
-    // Once the landing card has painted, fetch three.js, MindAR, the map and the tracking file,
-    // so Start AR feels instant.
+    // Once the landing card has painted, fetch three.js, the tracking engine, the map and the tracking
+    // file, so Start AR feels instant.
     requestAnimationFrame(() => {
       window.setTimeout(() => {
-        import('./ar/session')
-          .then((module) => module.loadTarget())
-          .catch((error: unknown) => console.warn('[preload]', error));
+        const engine =
+          config.engine === 'mindar'
+            ? import('./ar/session').then((module) => module.loadTarget())
+            : import('./ar/session-xr').then((module) => module.loadEngine());
+        engine.catch((error: unknown) => console.warn('[preload]', error));
         import('./map').catch((error: unknown) => console.warn('[preload]', error));
       }, 0);
     });
@@ -117,40 +120,95 @@ export class App {
 
   private async openAr(): Promise<void> {
     if (this.view === 'starting' || this.view === 'ar') return;
+    // iPhones ask for the motion sensors only from inside a tap, so this comes before anything waits.
+    const motion = config.engine === 'xr8' && config.worldTracking ? askMotion() : Promise.resolve(false);
     const generation = this.enterView('starting');
     this.status.textContent = 'Opening the camera…';
     try {
-      const [{ ArSession, loadTarget }, { createMap }] = await Promise.all([
-        import('./ar/session'),
-        import('./map'),
-        this.contentReady,
-      ]);
-      const targetSrc = await loadTarget();
+      await this.startAr(generation, config.engine, motion);
+    } catch (error) {
       if (generation !== this.generation) return;
-      const session = new ArSession(this.stage, targetSrc, this.arEvents(generation));
-      this.session = session;
-      const map = await createMap({
-        mode: 'ar',
-        renderer: session.renderer,
-        content: this.content,
-        reducedMotion: prefersReducedMotion(),
-      });
+      let problem = (error as { problem?: ArProblem } | null)?.problem ?? 'engine';
+      console.error('[AR]', error);
+      if (config.engine === 'xr8' && problem === 'engine') {
+        // The 8th Wall engine would not start on this phone: the MindAR view is better than none.
+        this.session?.stop();
+        this.session = null;
+        this.map = null;
+        this.stage.replaceChildren();
+        try {
+          await this.startAr(generation, 'mindar', motion);
+          return;
+        } catch (second) {
+          if (generation !== this.generation) return;
+          console.error('[AR] MindAR', second);
+          problem = (second as { problem?: ArProblem } | null)?.problem ?? 'engine';
+        }
+      }
+      void this.openPreview(fallbackMessages[problem]);
+    }
+  }
+
+  /** Makes and starts the AR view on one engine, with its map. Rejects with an ArStartError. */
+  private async startAr(generation: number, engine: 'xr8' | 'mindar', motion: Promise<boolean>): Promise<void> {
+    const session = engine === 'mindar' ? await this.makeMindAr(generation) : await this.makeXr(generation, motion);
+    if (!session || generation !== this.generation) return;
+    this.session = session;
+    await session.start();
+    if (generation !== this.generation) return;
+    if (!this.map) {
+      // The 8th Wall engine makes its renderer as it starts, so its map comes now.
+      const { createMap } = await import('./map');
+      const renderer = session.renderer;
+      if (!renderer) throw new Error('The AR view has no renderer.');
+      const map = await createMap({ mode: 'ar', renderer, content: this.content, reducedMotion: prefersReducedMotion() });
       if (generation !== this.generation) {
         map.dispose();
         return;
       }
       session.attach(map);
       this.map = map;
-      await session.start();
-      if (generation !== this.generation) return;
-      this.setView('ar');
-      this.setTracking(false);
-    } catch (error) {
-      if (generation !== this.generation) return;
-      console.error('[AR]', error);
-      const problem = (error as { problem?: ArProblem } | null)?.problem ?? 'engine';
-      void this.openPreview(fallbackMessages[problem]);
     }
+    this.setView('ar');
+    this.setTracking(session.showing);
+  }
+
+  /** The MindAR view (?engine=mindar), with its map attached before it starts. */
+  private async makeMindAr(generation: number): Promise<ArView | null> {
+    const [{ ArSession, loadTarget }, { createMap }] = await Promise.all([
+      import('./ar/session'),
+      import('./map'),
+      this.contentReady,
+    ]);
+    const targetSrc = await loadTarget();
+    if (generation !== this.generation) return null;
+    const session = new ArSession(this.stage, targetSrc, this.arEvents(generation));
+    this.session = session;
+    const map = await createMap({
+      mode: 'ar',
+      renderer: session.renderer,
+      content: this.content,
+      reducedMotion: prefersReducedMotion(),
+    });
+    if (generation !== this.generation) {
+      map.dispose();
+      return null;
+    }
+    session.attach(map);
+    this.map = map;
+    return session;
+  }
+
+  /** The 8th Wall view: its map is made once it has started (openAr). */
+  private async makeXr(generation: number, motion: Promise<boolean>): Promise<ArView | null> {
+    const [{ XrSession }, , motionAllowed] = await Promise.all([
+      import('./ar/session-xr'),
+      this.contentReady,
+      motion,
+      import('./map'), // fetched alongside, used once the view has started
+    ]);
+    if (generation !== this.generation) return null;
+    return new XrSession(this.stage, this.arEvents(generation), { motion: motionAllowed });
   }
 
   private async openPreview(message?: string): Promise<void> {
@@ -370,9 +428,11 @@ export class App {
     const panel = byId<HTMLParagraphElement>('debug-panel');
     panel.hidden = false;
     const settings =
-      `mincf ${config.tracking.filterMinCF} · beta ${config.tracking.filterBeta} · ` +
-      `hold ${config.steady ? (config.steady.stillAfter !== null ? 'still' : `follow ${(config.steady.move / 0.05).toFixed(1)}`) : `off, smooth ${config.followRate}`} · ` +
-      `face ${config.followStrength}`;
+      config.engine === 'mindar'
+        ? `mindar · mincf ${config.tracking.filterMinCF} · beta ${config.tracking.filterBeta} · ` +
+          `hold ${config.steady ? (config.steady.stillAfter !== null ? 'still' : `follow ${(config.steady.move / 0.05).toFixed(1)}`) : `off, smooth ${config.followRate}`} · ` +
+          `face ${config.followStrength}`
+        : `8th wall · room tracking ${config.worldTracking ? 'on' : 'off'} · anchor ${(config.anchor.move / 0.06).toFixed(1)}`;
     let frames = 0;
     let since = performance.now();
     const tick = (now: number): void => {
@@ -381,7 +441,7 @@ export class App {
         const fps = Math.round((frames * 1000) / (now - since));
         frames = 0;
         since = now;
-        const renderer = this.session?.renderer ?? this.viewer?.renderer;
+        const renderer = this.session?.renderer ?? this.viewer?.renderer ?? null;
         const calls = renderer ? renderer.info.render.calls : 0;
         const tracking = this.session ? (this.session.tracking ? `yes, ${this.session.steadyState}` : 'no') : '-';
         const scale = (this.session?.mapScale ?? config.mapScale).toFixed(2);

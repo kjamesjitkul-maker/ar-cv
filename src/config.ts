@@ -5,6 +5,7 @@
 // example ?mincf=0.0001&beta=500&hold=follow&face=0.5. They are read once on load.
 
 import type { SteadySettings } from './ar/steady';
+import type { AnchorSettings } from './ar/world-hold';
 
 const params = new URLSearchParams(location.search);
 
@@ -46,11 +47,47 @@ function steadySettings(hold: string | null, strength: number): SteadySettings |
   };
 }
 
+function anchorSettings(strength: number): AnchorSettings {
+  return {
+    settleTime: 1.2,
+    settleWindow: 0.35,
+    settleRate: 6,
+    window: 0.5,
+    move: 0.06 * strength,
+    turn: 6 * strength,
+    moveAfter: 0.6,
+    glideRate: 4,
+    rampTime: 0.3,
+    followRate: numberParam('smooth', 14, 1, 60),
+  };
+}
+
 /** The smallest and largest the map can be, in map scale (see mapScale). */
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 6;
 
 export const config = {
+  /**
+   * The tracking engine. 'xr8' (the default since 17 Dec 2026): the 8th Wall engine, which tracks the room
+   * as well as the CV, so the copy stays put in the room (src/ar/session-xr.ts). 'mindar': the old MindAR
+   * view (src/ar/session.ts), which tracks only the CV. ?engine=mindar
+   */
+  engine: params.get('engine') === 'mindar' ? ('mindar' as const) : ('xr8' as const),
+
+  /** With the 8th Wall engine on a phone: track the room too (needs motion access on iPhone). ?world=0 turns it off. */
+  worldTracking: params.get('world') !== '0',
+
+  /**
+   * How the copy is held in the room with the 8th Wall engine (src/ar/world-hold.ts). Once found, the CV's
+   * place is averaged for 1.2 s while the copy comes out, then fixed; it moves only when its sightings stay
+   * 6 % of its width away, or 6 degrees turned, for 0.6 s (the laptop was moved, or the room tracking
+   * corrected itself), and then glides there. ?anchor= scales the thresholds.
+   */
+  anchor: anchorSettings(numberParam('anchor', 1, 0.2, 5)),
+
+  /** With room tracking: the copy fades out if the room is tracked poorly this long while the CV is out of view (ms). */
+  poorRoomMs: 2000,
+
   /** Height ÷ width of the printed sheet (A4 portrait). */
   sheetAspect: 297 / 210,
 

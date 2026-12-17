@@ -50,9 +50,19 @@ A plain CV is harder to track than a pattern made for it: on 16 Dec 2026 it was 
 
 Click **Save** to write the compiled target to `src/assets/sheet/sheet.mind`; `?auto&save` saves on its own when the tests end. To test another image without saving it, add `&img=/private/other.png` to the address.
 
+## 3b. Make the 8th Wall tracking image
+
+The default AR view uses the 8th Wall engine, which needs its own tracking image, made from the same `sheet.png`:
+
+```bash
+npx @8thwall/image-target-cli@latest
+```
+
+Answer: the path to `src/assets/sheet/sheet.png`; `1` (flat); `y` (default crop); `src/assets/xr` as the folder; `cv` as the name. Set `OVERWRITE_FILES=true` in front of the command to replace the old files. Keep only `cv.json` and `cv_luminance.png`: the app needs nothing else.
+
 ## 4. Check it in the app
 
-Open http://localhost:5173/?fakecam=screen&debug and tap **Start AR**. The simulated camera films the CV on a laptop screen on a 16-second loop (`?fakecam` alone films it lying on a desk). The blue page fill should sit exactly on the page whenever the camera holds still, and the copy should come straight out of it.
+Open http://localhost:5173/?fakecam=screen&debug in a landscape window and tap **Start AR** (add `&engine=mindar` to check the MindAR target). The simulated camera films the CV on a laptop screen on a 16-second loop (`?fakecam` alone films it lying on a desk). The blue page fill should sit exactly on the page whenever the camera holds still, and the copy should come straight out of it.
 
 ## 5. Commit and deploy
 

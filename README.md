@@ -2,7 +2,7 @@
 
 A one-page CV that comes out of the page. Scan the QR code on the CV, open on a laptop or printed, point the phone at the page, and an exact 3D copy of it peels off, grows and comes apart in layers towards you, like a 3D film. Tap a section to bring it close enough to read. It runs in the phone's browser, with nothing to install.
 
-Built with Vite + TypeScript, three.js and MindAR, and hosted on GitHub Pages: https://kjamesjitkul-maker.github.io/ar-cv/
+Built with Vite + TypeScript, three.js and the 8th Wall engine (MindAR as a fallback), and hosted on GitHub Pages: https://kjamesjitkul-maker.github.io/ar-cv/
 
 ## Status
 
@@ -15,6 +15,9 @@ Earlier designs, 3D mind maps from `docs/map-design-brief.md`, are still there t
 | Switch | What it does |
 | --- | --- |
 | `?preview` | Opens the no-camera view straight away |
+| `?engine=mindar` | Uses the old MindAR view instead of the 8th Wall engine |
+| `?world=0` | 8th Wall without room tracking: the copy follows the CV instead of staying put in the room |
+| `?anchor=` | How far (×) the CV must seem to move before the copy follows it in the room (default 1) |
 | `?map=` | The look: `cv` (default, the copy comes apart in depth), `cv-wall` (its sections spread into a curved wall), `cv-holo` (a glowing hologram); or one of the earlier mind maps: `crown`, `brain`, `synapse`, `hologram`, `tree`, `galaxy`, `orbits` |
 | `?debug` | Draws the sheet outline, the axes and the map's allowed space, and shows frame rate, draw calls and the camera's picture size |
 | `?res=` | The camera picture MindAR tracks in: `720` (1280 × 720, the default), `1080`, or `480` (the browser's own default) |
@@ -30,7 +33,9 @@ Earlier designs, 3D mind maps from `docs/map-design-brief.md`, are still there t
 | Path | What it is |
 | --- | --- |
 | `src/main.ts`, `src/app.ts` | Start-up, the landing card, switching views, cards and history |
-| `src/ar/session.ts` | The AR view: MindAR, smoothing, sheet found and lost, taps |
+| `src/ar/session-xr.ts` | The AR view (default): the 8th Wall engine tracks the room and the CV; taps, pinch |
+| `src/ar/world-hold.ts` | Fixes the CV's place in the room once it is found |
+| `src/ar/session.ts` | The fallback AR view on MindAR |
 | `src/fallback/viewer.ts` | The no-camera view |
 | `src/stage/map-contract.ts` | The interface between the app and the 3D map |
 | `src/map/` | The 3D map: the 3D CV in `cv/`, the earlier mind maps beside it (notes in `src/map/NOTES.md`) |
@@ -76,3 +81,7 @@ The build prints three expected warnings that `fs`, `buffer` and `util` were "ex
 ## Known risk
 
 [MindAR issue #581](https://github.com/hiukim/mind-ar-js/issues/581) reports MindAR 1.2.5 failing on iOS 27 with "Failed to link vertex and fragment shaders". The tracking engine row on the `?check` page shows whether a phone is affected. If the engine fails to start, the app falls back to the no-camera view.
+
+## The AR engine's licence
+
+The 8th Wall engine binary (`@8thwall/engine-binary`) is © 2026 Niantic Spatial, Inc., used under its licence (https://github.com/8thwall/engine/blob/main/LICENSE), which comes with no warranty. The build ships the licence as `xr/LICENSE.txt`, and the landing card credits the engine.

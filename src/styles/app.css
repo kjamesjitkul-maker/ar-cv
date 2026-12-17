@@ -105,6 +105,14 @@ body[data-mode="ar"] .stage {
   height: 100%;
 }
 
+/* The 8th Wall engine's three.js part sizes its canvas in device pixels with inline styles; keep it full screen. */
+.xr-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 .landing {
   position: fixed;
   inset: 0;
@@ -166,6 +174,19 @@ body[data-mode="landing"] .hud {
   margin: 16px 0 0;
   font-size: 13px;
   color: var(--ink-soft);
+}
+
+/* The engine's credit, as its licence asks: there, but quiet. */
+.credit {
+  margin: 18px 0 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  opacity: 0.7;
+}
+
+.credit a {
+  color: inherit;
 }
 
 /* ---------- Buttons and pills ---------- */

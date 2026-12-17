@@ -1,0 +1,23 @@
+{
+  "imagePath": "image-targets/cv_luminance.png",
+  "metadata": null,
+  "name": "cv",
+  "type": "PLANAR",
+  "properties": {
+    "left": 0,
+    "top": 41,
+    "width": 1000,
+    "height": 1333,
+    "isRotated": false,
+    "originalWidth": 1000,
+    "originalHeight": 1414
+  },
+  "resources": {
+    "originalImage": "cv_original.png",
+    "croppedImage": "cv_cropped.png",
+    "thumbnailImage": "cv_thumbnail.png",
+    "luminanceImage": "cv_luminance.png"
+  },
+  "created": 1797504839368,
+  "updated": 1797504839368
+}

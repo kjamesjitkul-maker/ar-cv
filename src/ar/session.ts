@@ -14,36 +14,9 @@ import { PinchZoom } from '../stage/pinch';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 import { SteadyPose } from './steady';
+import { ArStartError, type ArEvents, type ArView } from './types';
 
-/** Why AR could not start: the app picks its message and sends the reader to the no-camera view. */
-export type ArProblem = 'denied' | 'no-camera' | 'unsupported' | 'engine';
-
-export class ArStartError extends Error {
-  readonly problem: ArProblem;
-
-  constructor(problem: ArProblem, message: string) {
-    super(message);
-    this.name = 'ArStartError';
-    this.problem = problem;
-  }
-}
-
-export interface ArEvents {
-  /** The reader allowed the camera and it is open; the tracking engine is warming up. */
-  onCameraOpen(): void;
-  /** The camera stopped on its own (another app took it, or the system ended it). */
-  onCameraEnded(): void;
-  /** The sheet was found and the map is showing. */
-  onFound(): void;
-  /** The sheet has been out of view for config.lostHoldMs; the map is fading out. */
-  onLost(): void;
-  /** A tap on the view: the id of the node it hit, or null. */
-  onTap(id: string | null): void;
-  /** The reader pinched (or used the mouse wheel) to resize the map. */
-  onZoom(): void;
-  /** The reader dragged one finger across the view to turn the map. */
-  onDrag(): void;
-}
+export { ArStartError, type ArEvents, type ArProblem } from './types';
 
 let targetRequest: Promise<string> | null = null;
 
@@ -101,7 +74,7 @@ function toStartError(error: unknown, cameraError: unknown): ArStartError {
   return new ArStartError('engine', `The tracking engine did not start: ${message}`);
 }
 
-export class ArSession {
+export class ArSession implements ArView {
   private readonly container: HTMLElement;
   private readonly events: ArEvents;
   private readonly mindar: MindARThree;
@@ -200,6 +173,11 @@ export class ArSession {
     return this.anchor.visible;
   }
 
+  /** Is the copy showing? */
+  get showing(): boolean {
+    return this.shown;
+  }
+
   /** For ?debug: is the shown map still for good, holding still, gliding after the sheet, or is the hold off? */
   get steadyState(): 'still' | 'hold' | 'glide' | 'off' {
     if (!this.steady) return 'off';
@@ -222,6 +200,11 @@ export class ArSession {
   attach(map: MapModule): void {
     this.map = map;
     this.sizer.add(map.root);
+    if (this.shown) {
+      // The sheet was found before the map was ready.
+      map.show(true);
+      this.everShown = true;
+    }
   }
 
   /**
@@ -357,8 +340,10 @@ export class ArSession {
       this.shown = true;
       this.snapNext = true; // jump straight to the sheet instead of gliding in from where it was lost
       this.display.visible = true;
-      this.map?.show(!this.everShown);
-      this.everShown = true;
+      if (this.map) {
+        this.map.show(!this.everShown);
+        this.everShown = true;
+      }
     }
     this.events.onFound();
   }

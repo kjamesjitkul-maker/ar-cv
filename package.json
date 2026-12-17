@@ -13,6 +13,7 @@
     "cv": "swift -O tools/cv/make-cv.swift private/cv.pdf"
   },
   "dependencies": {
+    "@8thwall/engine-binary": "1.0.0",
     "mind-ar": "1.2.5",
     "three": "0.161.0"
   },
