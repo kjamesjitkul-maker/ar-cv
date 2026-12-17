@@ -29,9 +29,9 @@ How it plays (`cv/cv-map.ts`, timings at the top):
    as the page and most readers step back.
 3. Its layers come apart, top to bottom (1.2 s each, 0.06 s apart). The emptied places on the page keep a
    faint imprint.
-4. Then it stays where it is. It no longer sways or bobs (James, 17 Dec 2026: "just let it be there and
-   just leave it like that"); only its layers breathe very slightly in depth. Reduced motion: no sweep,
-   flight or idle motion, only fades; a section brought close cross-fades.
+4. Then it stays completely still: no sway, bob or breathing, and the tracking no longer moves it (see
+   "Holding still" below). Reduced motion: no sweep or flight, only fades; a section brought close
+   cross-fades.
 
 Rest pose: worked out once from where the phone is when the page is found (and again when it is found
 after being lost), then fixed to the page, so the reader can move round it and see it in depth. It faces
@@ -83,21 +83,28 @@ the app, the simulated camera's shaking hand at twice an ordinary tremor kept th
 frame.
 
 Holding still (James, 17 Dec 2026, after his first try on the iPhone: "very shaky ... just let it be
-there"). This is the app's part, `src/ar/steady.ts`, set in `config.steady`. Recorded from the simulated
-camera held still by a trembling hand, MindAR's pose of the page is steady across the view (within 1 %
-of its distance) and in how the page is turned in its own plane (within 2°), rougher in depth (up to 11 %),
-and very noisy in which way the page faces: up to 28° off, often in bursts of one to two seconds, because
-the tracker cannot tell a page seen nearly straight on tilted one way from one tilted the other way. The
-copy floats a third of the way to the phone, so that tilt noise swung it most (65 px a frame). Each part
-now has its own average and threshold and holds or glides on its own: position and roll from the last
-0.6 s, following once the page has moved 5 % of its distance across the view, 12 % in depth or turned 4°;
-the tilt from the last 3 s without its 40 % outliers, following only past 20°. The tilt is kept relative
-to the line of sight, so when the phone turns (the commonest movement) the copy stays on the page without
-the tilt changing at all. Results: on recorded poses (with walks round, side steps, phone turns and rolls
-laid over them) it held completely still between moves and came to rest within the noise of the right
-place after each; in the app at twice an ordinary tremor the copy moved 0 px, where the old smoothing
-(`?steady=0`) moved it 31 px a frame on average, up to 158 px; an 8° turn of the phone moved it the right
-87 px in about a second. `?steady=2` holds through twice as much.
+there"; then, before the hold below was even live: "Can't you just make it so that it comes out and stay
+still?"). This is the app's part, `src/ar/steady.ts`, set in `config.steady`. By default the shown page
+pose settles in for 0.5 s after the CV is found (gliding to short averages of the tracked pose, while the
+copy still lies on the page), then stays exactly where it is until the CV is next found after being lost:
+the copy comes out and stays put on the screen whatever the tracker reports, and the camera picture moves
+under it. The copy's rest pose keeps following the reader a little longer (0.6 s, or 1.3 s the first
+time), so it is worked out against the pose that stays. In the app with the simulated camera, after the
+copy was out it moved 0 px at twice an ordinary tremor and at four times, with an 8° phone turn and a step
+back on top; while it comes out, its motion was as smooth with a shaking hand as with a still one; the
+page stayed tracked throughout. The old smoothing (`?hold=off`) moved the copy 31 px a frame on average at
+twice an ordinary tremor, up to 158 px. Why it shook, recorded from the simulated camera held still in a
+trembling hand: MindAR's pose of the page is steady across the view (within 1 % of its distance) and in
+how the page is turned in its own plane (within 2°), rougher in depth (up to 11 %), and very noisy in
+which way the page faces: up to 28° off, often in bursts of one to two seconds, because the tracker cannot
+tell a page seen nearly straight on tilted one way from one tilted the other way. The copy floats a third
+of the way to the phone, so that tilt noise swung it most (65 px a frame). `?hold=follow` keeps the first
+hold built for this, which holds still through trembling but glides after real moves: each part has its
+own average and threshold (position and roll from the last 0.6 s, following once the page has moved 5 % of
+its distance across the view, 12 % in depth or turned 4°; the tilt from the last 3 s without its 40 %
+outliers, following only past 20°), and the tilt is kept relative to the line of sight, so a turning phone
+needs no tilt change. In the app it held completely still at twice an ordinary tremor and followed an 8°
+turn of the phone by the right 87 px in about a second; `?steady=2` holds through twice as much.
 
 Not checked yet: on an iPhone; the copy's size and distance in a real room; reading speed of the close-up.
 

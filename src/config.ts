@@ -2,7 +2,7 @@
 // the printed sheet (21 cm on A4).
 //
 // Some values can be changed from the address bar while testing on a phone, for
-// example ?mincf=0.0001&beta=500&steady=2&face=0.5. They are read once on load.
+// example ?mincf=0.0001&beta=500&hold=follow&face=0.5. They are read once on load.
 
 import type { SteadySettings } from './ar/steady';
 
@@ -22,10 +22,14 @@ function cameraSize(raw: string | null): { width: number; height: number } | nul
   return { width: 1280, height: 720 };
 }
 
-/** The hold against a trembling hand (see steady below), its thresholds scaled by strength; 0 turns it off. */
-function steadySettings(strength: number): SteadySettings | null {
-  if (strength <= 0) return null;
+/**
+ * The hold against a trembling hand (see steady below): hold 'still' (the default) or 'follow', whose
+ * thresholds are scaled by strength; 'off' or a strength of 0 turns it off.
+ */
+function steadySettings(hold: string | null, strength: number): SteadySettings | null {
+  if (hold === 'off' || strength <= 0) return null;
   return {
+    stillAfter: hold === 'follow' ? null : 0.5,
     positionWindow: 0.6,
     tiltWindow: 3,
     tiltTrim: 0.4,
@@ -89,19 +93,21 @@ export const config = {
   },
 
   /**
-   * The shown map holds still while the tracked sheet only trembles, and glides after it when the phone
-   * really moves (src/ar/steady.ts). James, 17 Dec 2026: the copy came out "very shaky"; every hand shakes,
-   * and it should "just be there" instead of reacting to every shake. At strength 1 it follows once the
-   * sheet has moved 5 % of its distance across the view (about 3 degrees of a turning phone, more than a
-   * hand sways while it holds still), 12 % towards or away, turned 4 degrees in its own plane, or tilted
-   * 20 degrees (MindAR's tilt is very noisy; a turning phone needs no tilt change, see steady.ts). On
-   * MindAR poses recorded from a shaking simulated camera it held the copy completely still, where the old
-   * smoothing moved it about 38 px a frame. ?steady= sets the strength: 2 holds through twice as much,
-   * 0 turns the hold off and goes back to gliding a little every frame at followRate.
+   * How the shown copy deals with a trembling hand (src/ar/steady.ts). James, 17 Dec 2026: the copy came
+   * out "very shaky", and then: "Can't you just make it so that it comes out and stay still?" So by default
+   * it settles in for half a second after the CV is found, then stays exactly where it is on the screen,
+   * whatever the tracker reports, until the CV is next found after being lost. (The map's rest pose keeps
+   * following the reader a little longer, 0.6 s, or 1.3 s the first time, so it is worked out against the
+   * pose that stays.)
+   * ?hold=follow instead holds still through trembling and glides after real moves: once the CV has moved
+   * 5 % of its distance across the view (about 3 degrees of a turning phone), 12 % towards or away, turned
+   * 4 degrees in its own plane or tilted 20 degrees (MindAR's tilt is very noisy, see steady.ts); ?steady=
+   * scales those (2 holds through twice as much). ?hold=off or ?steady=0 goes back to gliding a little
+   * every frame at followRate.
    */
-  steady: steadySettings(numberParam('steady', 1, 0, 4)),
+  steady: steadySettings(params.get('hold'), numberParam('steady', 1, 0, 4)),
 
-  /** With the hold off (?steady=0): how quickly the shown map catches up, per second. Lower is smoother. ?smooth= */
+  /** With the hold off (?hold=off): how quickly the shown map catches up, per second. Lower is smoother. ?smooth= */
   followRate: numberParam('smooth', 14, 1, 60),
 
   /**

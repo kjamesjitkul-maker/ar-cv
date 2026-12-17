@@ -200,9 +200,10 @@ export class ArSession {
     return this.anchor.visible;
   }
 
-  /** For ?debug: is the shown map holding still or gliding after the sheet (or is the hold off)? */
-  get steadyState(): 'hold' | 'glide' | 'off' {
+  /** For ?debug: is the shown map still for good, holding still, gliding after the sheet, or is the hold off? */
+  get steadyState(): 'still' | 'hold' | 'glide' | 'off' {
     if (!this.steady) return 'off';
+    if (this.steady.still) return 'still';
     return this.steady.moving ? 'glide' : 'hold';
   }
 

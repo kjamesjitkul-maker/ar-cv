@@ -371,7 +371,7 @@ export class App {
     panel.hidden = false;
     const settings =
       `mincf ${config.tracking.filterMinCF} · beta ${config.tracking.filterBeta} · ` +
-      `steady ${config.steady ? (config.steady.move / 0.05).toFixed(1) : `off, smooth ${config.followRate}`} · ` +
+      `hold ${config.steady ? (config.steady.stillAfter !== null ? 'still' : `follow ${(config.steady.move / 0.05).toFixed(1)}`) : `off, smooth ${config.followRate}`} · ` +
       `face ${config.followStrength}`;
     let frames = 0;
     let since = performance.now();

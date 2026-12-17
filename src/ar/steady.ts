@@ -1,9 +1,14 @@
-// Holds the shown sheet still while the tracked one only trembles, and glides after it when it really
-// moves. James, 17 Dec 2026: "Me holding a phone is always shaky ... when it comes out, just let it be
-// there and just leave it like that. Don't have to react to every single shake."
+// Keeps the shown sheet still in a trembling hand. James, 17 Dec 2026: "Me holding a phone is always
+// shaky ... when it comes out, just let it be there and just leave it like that", and, about a hold that
+// still followed the phone's bigger moves: "Can't you just make it so that it comes out and stay still?"
 //
 // The poses are the sheet's in camera space (MindAR's camera sits at the origin), so holding still keeps
 // the copy still on the screen: a trembling hand moves the camera picture a little under it, not the copy.
+//
+// By default (stillAfter) the shown pose settles in for a moment after the sheet is found, gliding to the
+// averages below, then stays exactly where it is until the sheet is next found after being lost: nothing
+// the tracker reports moves it any more. Without stillAfter (?hold=follow) it holds still through
+// trembling but glides after real moves, part by part, as follows.
 //
 // MindAR's pose has three parts that are noisy in very different ways (measured on 17 Dec 2026 with the
 // simulated camera held still in a trembling hand; src/map/NOTES.md has the numbers):
@@ -24,6 +29,11 @@
 import * as THREE from 'three';
 
 export interface SteadySettings {
+  /**
+   * After the sheet is found (or found again), the shown pose settles in for this long (s), then stays
+   * exactly where it is until the next time. null: it never stops, and follows real moves instead.
+   */
+  stillAfter: number | null;
   /** Positions and rolls are averaged over this long (s). */
   positionWindow: number;
   /** Tilts are averaged over this long (s)... */
@@ -128,6 +138,8 @@ export class SteadyPose {
   private readonly holdTilt = new Hold();
   /** After a snap, every part glides until the tilt average has filled (s). */
   private warmUp = 0;
+  /** Time since the last snap (s). */
+  private sinceSnap = 0;
   private time = 0;
   /** Recent samples, oldest first; old ones are reused. */
   private readonly samples: Sample[] = [];
@@ -143,9 +155,14 @@ export class SteadyPose {
     this.settings = settings;
   }
 
+  /** Has the shown pose settled in for good (stillAfter)? Then nothing moves it until the next snap. */
+  get still(): boolean {
+    return this.settings.stillAfter !== null && this.sinceSnap >= this.settings.stillAfter;
+  }
+
   /** Is any part of the shown pose gliding after the tracked one? Otherwise it holds still. */
   get moving(): boolean {
-    return this.holdPosition.moving || this.holdRoll.moving || this.holdTilt.moving;
+    return !this.still && (this.holdPosition.moving || this.holdRoll.moving || this.holdTilt.moving);
   }
 
   /** Jumps straight to a pose: when the sheet is first found, or found again after fading out. */
@@ -160,6 +177,7 @@ export class SteadyPose {
     this.quaternion.copy(quaternion);
     // A single pose is rough (MindAR's first ones especially), so glide freely until the averages fill.
     this.warmUp = Math.max(this.settings.positionWindow, this.settings.tiltWindow);
+    this.sinceSnap = 0;
     this.holdPosition.start();
     this.holdRoll.start();
     this.holdTilt.start();
@@ -168,6 +186,8 @@ export class SteadyPose {
   /** One frame: each part holds still, or glides towards its average. */
   update(position: THREE.Vector3, quaternion: THREE.Quaternion, scale: THREE.Vector3, dt: number): void {
     const s = this.settings;
+    if (this.still) return; // it has come out: it stays exactly where it is
+    this.sinceSnap += dt;
     this.time += dt;
     this.add(position, quaternion, scale);
     this.average();

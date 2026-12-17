@@ -34,7 +34,9 @@ const FADE_OUT = 0.3;
 /**
  * The copy's rest pose follows the reader, smoothed at this rate (per second), until it is mostly out of
  * the page: the first pose the tracker reports is rough, and aiming at it put the copy off to one side.
- * After being lost and found again it follows for SETTLE_AGAIN seconds while it fades in.
+ * After being lost and found again it follows for SETTLE_AGAIN seconds while it fades in. The app holds the
+ * page's pose still from 0.5 s after each find (config.steady), so both times stay longer than that: the
+ * rest pose is then worked out against the pose that stays, and nothing moves once it is fixed.
  */
 const SETTLE_RATE = 6;
 const SETTLE_AGAIN = 0.6;
@@ -90,7 +92,6 @@ interface Piece {
   sweepAt: number;
   /** How dark its shadow is: type casts a lighter one, so it never reads as a second copy of the words. */
   shadowWeight: number;
-  phase: number;
 }
 
 interface Section {
@@ -298,7 +299,6 @@ class CvMap implements MapModule {
           depth: look.depth(def.kind),
           sweepAt: 0.5 + centre.y / PAGE_ASPECT,
           shadowWeight: def.kind === 'block' || def.kind === 'photo' ? 1 : 0.45,
-          phase: (slots.length * 2.39996) % (Math.PI * 2),
         });
       }
 
@@ -434,12 +434,11 @@ class CvMap implements MapModule {
     const t = this.time - this.shownAt;
     const motion = this.playing && !this.reduced;
     const lift = motion ? easeOutBack(progress(t, LIFT.start, LIFT.length), 0.9) : 1;
-    const idle = this.reduced ? 0 : motion ? smoothstep(LIFT.start + LIFT.length, LIFT.start + LIFT.length + 1.5, t) : 1;
     const sweep = motion && t < SWEEP.start + SWEEP.length ? 1.04 - 1.08 * progress(t, SWEEP.start, SWEEP.length) : -1;
 
     // The copy: from lying on the page to its rest pose, turned by the reader's finger. Once out it stays
-    // still, with no sway or bob (James, 17 Dec 2026: "just let it be there and just leave it like that");
-    // only its layers breathe a little in depth.
+    // completely still: no sway, bob or breathing (James, 17 Dec 2026: "Can't you just make it so that it
+    // comes out and stay still?").
     if (!this.dragging) {
       this.yaw.step(0, dt, 5, 0.6);
       this.pitch.step(0, dt, 5, 0.6);
@@ -514,8 +513,7 @@ class CvMap implements MapModule {
       const opacity = Math.max(this.fade, docked) * (1 - 0.8 * others) * crossFade;
       section.group.visible = opacity > 0.002;
       for (const piece of section.pieces) {
-        const breathe = idle * 0.004 * Math.sin(1.2 * this.time + piece.phase);
-        piece.mesh.position.z = lerp(piece.depth * split + breathe, 0.002, travel);
+        piece.mesh.position.z = lerp(piece.depth * split, 0.002, travel);
         piece.u.uOpacity.value = opacity;
         piece.u.uTime.value = this.time;
         const swept = sweep < -0.5 ? 0 : 0.8 * Math.exp(-(((piece.sweepAt - sweep) * 9) ** 2));
