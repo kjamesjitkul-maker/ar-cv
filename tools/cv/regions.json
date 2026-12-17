@@ -23,7 +23,7 @@
     { "id": "exp-pepsico", "section": "exp-pepsico", "kind": "block", "label": "PepsiCo", "mm": [71.6, 120.3, 208.7, 164.9] },
     { "id": "exp-werfen", "section": "exp-werfen", "kind": "block", "label": "Werfen", "mm": [71.6, 165.0, 208.7, 199.8] },
     { "id": "exp-committee", "section": "exp-committee", "kind": "block", "label": "Programme Committee", "mm": [71.6, 200.1, 208.7, 235.3] },
-    { "id": "exp-crowd", "section": "exp-crowd", "kind": "block", "label": "Crowd flow", "mm": [71.6, 235.5, 208.7, 275.7] },
-    { "id": "reference", "section": "reference", "kind": "block", "label": "Reference", "mm": [71.6, 278.3, 208.7, 293.0] }
+    { "id": "exp-crowd", "section": "exp-crowd", "kind": "block", "label": "Crowd flow", "mm": [71.6, 235.5, 208.7, 274.8] },
+    { "id": "qr", "section": "qr", "kind": "block", "label": "QR code", "mm": [71.6, 274.9, 208.7, 294.5] }
   ]
 }

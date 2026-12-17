@@ -51,7 +51,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build. `npm run cv` makes the CV's pictures (see `docs/make-target.md`).
+`npm run build` type-checks and builds into `dist/`; `npm run preview` serves that build. `npm run qr` puts the QR code on the CV and `npm run cv` makes the CV's pictures (see `docs/make-target.md`).
 
 ## Deploys
 

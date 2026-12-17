@@ -9,6 +9,7 @@
     "typecheck": "tsc",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "qr": "swift tools/cv/add-qr.swift private/cv-original.pdf private/cv.pdf",
     "cv": "swift -O tools/cv/make-cv.swift private/cv.pdf"
   },
   "dependencies": {

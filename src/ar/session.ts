@@ -1,8 +1,8 @@
 // The AR view. MindAR opens the rear camera and tracks the printed sheet; this
-// class pins the map to the sheet, smooths the movement on top of MindAR's own
-// filter, holds the map still for a moment when the sheet is lost, turns taps
-// into map picks, resizes the map when the reader pinches and passes one-finger
-// drags on to the map.
+// class pins the map to the sheet, holds it still through a trembling hand on top
+// of MindAR's own filter (steady.ts), holds the map still for a moment when the
+// sheet is lost, turns taps into map picks, resizes the map when the reader
+// pinches and passes one-finger drags on to the map.
 
 import * as THREE from 'three';
 import { MindARThree, type MindARThreeAnchor } from 'mind-ar/dist/mindar-image-three.prod.js';
@@ -13,6 +13,7 @@ import { DragTurn } from '../stage/drag';
 import { PinchZoom } from '../stage/pinch';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
+import { SteadyPose } from './steady';
 
 /** Why AR could not start: the app picks its message and sends the reader to the no-camera view. */
 export type ArProblem = 'denied' | 'no-camera' | 'unsupported' | 'engine';
@@ -144,6 +145,8 @@ export class ArSession {
   private readonly quaternion = new THREE.Quaternion();
   private readonly scale = new THREE.Vector3(1, 1, 1);
   private readonly cameraInMap = new THREE.Vector3();
+  /** Holds the shown pose still through a trembling hand (config.steady), or null for plain smoothing. */
+  private readonly steady = config.steady ? new SteadyPose(config.steady) : null;
 
   /** targetSrc: the object URL from loadTarget(). */
   constructor(container: HTMLElement, targetSrc: string, events: ArEvents) {
@@ -195,6 +198,12 @@ export class ArSession {
   /** Is the sheet tracked right now (MindAR's raw state, without the hold)? */
   get tracking(): boolean {
     return this.anchor.visible;
+  }
+
+  /** For ?debug: is the shown map holding still or gliding after the sheet (or is the hold off)? */
+  get steadyState(): 'hold' | 'glide' | 'off' {
+    if (!this.steady) return 'off';
+    return this.steady.moving ? 'glide' : 'hold';
   }
 
   /** The map's scale this frame: map units per sheet width (config.mapScale, then the reader's pinch). */
@@ -398,13 +407,20 @@ export class ArSession {
     if (this.sizedDebug) this.sizedDebug.visible = tracking;
     this.updateZoom(dt);
     if (tracking) {
-      // Ease the shown pose towards the tracked one, so the map glides instead of jittering.
+      // The shown pose holds still through a trembling hand and glides when the phone really moves
+      // (config.steady); with the hold off, it eases towards the tracked pose a little every frame.
       this.anchor.group.matrix.decompose(this.targetPosition, this.targetQuaternion, this.targetScale);
       if (this.snapNext) {
         this.position.copy(this.targetPosition);
         this.quaternion.copy(this.targetQuaternion);
         this.scale.copy(this.targetScale);
+        this.steady?.snap(this.targetPosition, this.targetQuaternion, this.targetScale);
         this.snapNext = false;
+      } else if (this.steady) {
+        this.steady.update(this.targetPosition, this.targetQuaternion, this.targetScale, dt);
+        this.position.copy(this.steady.position);
+        this.quaternion.copy(this.steady.quaternion);
+        this.scale.copy(this.steady.scale);
       } else {
         const k = 1 - Math.exp(-config.followRate * dt);
         this.position.lerp(this.targetPosition, k);

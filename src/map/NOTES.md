@@ -29,8 +29,9 @@ How it plays (`cv/cv-map.ts`, timings at the top):
    as the page and most readers step back.
 3. Its layers come apart, top to bottom (1.2 s each, 0.06 s apart). The emptied places on the page keep a
    faint imprint.
-4. Then it floats and sways slowly. Reduced motion: no sweep, flight or idle motion, only fades; a section
-   brought close cross-fades.
+4. Then it stays where it is. It no longer sways or bobs (James, 17 Dec 2026: "just let it be there and
+   just leave it like that"); only its layers breathe very slightly in depth. Reduced motion: no sweep,
+   flight or idle motion, only fades; a section brought close cross-fades.
 
 Rest pose: worked out once from where the phone is when the page is found (and again when it is found
 after being lost), then fixed to the page, so the reader can move round it and see it in depth. It faces
@@ -44,8 +45,8 @@ Tap a section: it flies to the camera (about 0.5 s) and stays there as a reading
 up to 90 % of the view's width and 62 % of its height, with "Tap anywhere to put it back" under it; the
 rest dims to 20 %. It stays when the page leaves the camera (`holding` in the contract lets taps through),
 so the reader can lower the phone to read. Sections: the header (photo, name, title), Contact, Education,
-Skills, Tools, AI tools, Languages, each experience item and Reference; the lone Experience heading cannot
-be brought close. The app's HTML cards are not used: the copy is the content.
+Skills, Tools, AI tools, Languages, each experience item and the QR code; the lone Experience heading
+cannot be brought close. The app's HTML cards are not used: the copy is the content.
 
 Drag (AR only): turns the copy up to 66° each way, and 34° up or down, to show its layers from the side;
 it springs back when let go. The no-camera view turns its camera instead.
@@ -62,8 +63,41 @@ that everything on the CV except the phone number and email address may be publi
 Measured with the target lab (the plain CV, 640 × 480): found in all 16 single views, but only 6 pass every
 check. The plain CV has few tracking points (32 on the 256 px copy, 13 on the 128 px copy), so close-ups
 (22 cm, half the page, a corner) and steep tilts (60°) lose it, while whole-page views at 40 to 65 cm and
-30° tilts work. Hence sections come close by tapping, so nobody has to move the phone close; the camera
-now asks for 1280 × 720 (`?res=`); and the QR code James adds to the CV will add features to track.
+30° tilts work. Hence sections come close by tapping, so nobody has to move the phone close, and the camera
+now asks for 1280 × 720 (`?res=`).
+
+The QR code (17 Dec 2026). So a reader does not have to scan a code somewhere else first, the CV itself
+carries the QR code that opens the site, in place of "REFERENCE / Available upon request" at the bottom
+right (James's choice), with "Scan with your phone camera" beside it. `npm run qr`
+(`tools/cv/add-qr.swift`) makes `private/cv.pdf` from Word's export, `private/cv-original.pdf`: it covers
+the REFERENCE block with white, draws the code as sharp vector squares and the label in Rockwell (the CV's
+own Sanchez is not installed on the Mac), keeps the page's text and its two links, and checks that the
+code reads back as the address and touches none of the CV's text. The code is 16 mm, not the planned 2 cm:
+the last line of text above ends 2.3 mm over it, and its bottom stays 5 mm from the paper's edge, inside
+what printers print (33 modules of 0.48 mm; not yet scanned with a phone). At the tracking image's scale
+the code is a small grey patch, so it adds little to track: with it the target lab gives about the same as
+before (34 and 12 tracking points, 5 of 16 views pass). The lab's moving sequences change from target to
+target (with the code, its hand shake loses the page after 6 of 60 frames but moving closer is followed
+throughout; with the code's area left blank, the other way round), as the page has few strong features. In
+the app, the simulated camera's shaking hand at twice an ordinary tremor kept the page tracked in every
+frame.
+
+Holding still (James, 17 Dec 2026, after his first try on the iPhone: "very shaky ... just let it be
+there"). This is the app's part, `src/ar/steady.ts`, set in `config.steady`. Recorded from the simulated
+camera held still by a trembling hand, MindAR's pose of the page is steady across the view (within 1 %
+of its distance) and in how the page is turned in its own plane (within 2°), rougher in depth (up to 11 %),
+and very noisy in which way the page faces: up to 28° off, often in bursts of one to two seconds, because
+the tracker cannot tell a page seen nearly straight on tilted one way from one tilted the other way. The
+copy floats a third of the way to the phone, so that tilt noise swung it most (65 px a frame). Each part
+now has its own average and threshold and holds or glides on its own: position and roll from the last
+0.6 s, following once the page has moved 5 % of its distance across the view, 12 % in depth or turned 4°;
+the tilt from the last 3 s without its 40 % outliers, following only past 20°. The tilt is kept relative
+to the line of sight, so when the phone turns (the commonest movement) the copy stays on the page without
+the tilt changing at all. Results: on recorded poses (with walks round, side steps, phone turns and rolls
+laid over them) it held completely still between moves and came to rest within the noise of the right
+place after each; in the app at twice an ordinary tremor the copy moved 0 px, where the old smoothing
+(`?steady=0`) moved it 31 px a frame on average, up to 158 px; an 8° turn of the phone moved it the right
+87 px in about a second. `?steady=2` holds through twice as much.
 
 Not checked yet: on an iPhone; the copy's size and distance in a real room; reading speed of the close-up.
 

@@ -371,7 +371,8 @@ export class App {
     panel.hidden = false;
     const settings =
       `mincf ${config.tracking.filterMinCF} · beta ${config.tracking.filterBeta} · ` +
-      `smooth ${config.followRate} · face ${config.followStrength}`;
+      `steady ${config.steady ? (config.steady.move / 0.05).toFixed(1) : `off, smooth ${config.followRate}`} · ` +
+      `face ${config.followStrength}`;
     let frames = 0;
     let since = performance.now();
     const tick = (now: number): void => {
@@ -382,7 +383,7 @@ export class App {
         since = now;
         const renderer = this.session?.renderer ?? this.viewer?.renderer;
         const calls = renderer ? renderer.info.render.calls : 0;
-        const tracking = this.session ? (this.session.tracking ? 'yes' : 'no') : '-';
+        const tracking = this.session ? (this.session.tracking ? `yes, ${this.session.steadyState}` : 'no') : '-';
         const scale = (this.session?.mapScale ?? config.mapScale).toFixed(2);
         const camera = this.session?.cameraSize ? ` · camera ${this.session.cameraSize}` : '';
         panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking} · size ${scale}${camera}\n${settings}`;

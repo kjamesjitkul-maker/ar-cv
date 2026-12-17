@@ -4,9 +4,17 @@ Since 16 Dec 2026 the app tracks James's CV itself: the page a recruiter has ope
 
 Needs a Mac (the script uses Apple's own frameworks) and Node 24.
 
-## 1. Make the pictures
+## 1. Put the QR code on the CV
 
-Put the CV as a one-page PDF at `private/cv.pdf`. The `private/` folder is git-ignored, so the PDF itself never goes into the public repo.
+Export the CV from Word as a one-page PDF to `private/cv-original.pdf`. The `private/` folder is git-ignored, so the PDFs never go into the public repo. Then:
+
+```bash
+npm run qr
+```
+
+This runs `tools/cv/add-qr.swift` and writes `private/cv.pdf`, the CV to send out: the "REFERENCE / Available upon request" block at the bottom right is covered with white, and a 16 mm QR code that opens https://kjamesjitkul-maker.github.io/ar-cv/ takes its place, with "Scan with your phone camera" beside it (James's choice, 17 Dec 2026). The page's text stays text and its links stay links. The script stops without writing if the CV has no single REFERENCE block, if the code or its label would come within 1.5 mm of the CV's own text, or if the finished page's code does not read back as the address. If the CV's layout changes, the code's size and place are at the top of the script.
+
+## 2. Make the pictures
 
 ```bash
 npm run cv
@@ -26,7 +34,7 @@ The parts start as rough boxes in millimetres in `tools/cv/regions.json`; the sc
 
 Before you commit, open `src/assets/cv/page.png` and make sure no phone number or email address can be read.
 
-## 2. Compile and test the tracking target
+## 3. Compile and test the tracking target
 
 ```bash
 npm run dev
@@ -38,15 +46,15 @@ Open http://localhost:5173/tools/target-lab.html?auto in the browser. The lab:
 2. films the page with a simulated phone camera from 16 views (near, far, tilted, turned, dim, out of focus, close on a corner) and 5 moving sequences, and runs MindAR's own detector and tracker on each;
 3. shows a table with the tracked points and how far MindAR's idea of the page corners is from the real corners.
 
-A plain CV is harder to track than a pattern made for it: on 16 Dec 2026 it was found in every view, but close-ups and steep tilts failed for lack of tracked points, while whole-page views from 40 to 65 cm passed. That is enough for the 3D CV, which never needs the phone close (a tapped section comes to the camera). A big QR code on the CV adds features and should help.
+A plain CV is harder to track than a pattern made for it: on 16 Dec 2026 it was found in every view, but close-ups and steep tilts failed for lack of tracked points, while whole-page views from 40 to 65 cm passed. That is enough for the 3D CV, which never needs the phone close (a tapped section comes to the camera). The QR code hardly changes this (17 Dec 2026): at the tracking image's scale it is a small grey patch. The lab's moving sequences swing from one version of the page to the next, as the page has few strong features, so judge a new target by the single views and by the app (step 4), not by one sequence.
 
 Click **Save** to write the compiled target to `src/assets/sheet/sheet.mind`; `?auto&save` saves on its own when the tests end. To test another image without saving it, add `&img=/private/other.png` to the address.
 
-## 3. Check it in the app
+## 4. Check it in the app
 
 Open http://localhost:5173/?fakecam=screen&debug and tap **Start AR**. The simulated camera films the CV on a laptop screen on a 16-second loop (`?fakecam` alone films it lying on a desk). The blue page fill should sit exactly on the page whenever the camera holds still, and the copy should come straight out of it.
 
-## 4. Commit and deploy
+## 5. Commit and deploy
 
 1. Commit `src/assets/cv/`, `src/assets/sheet/sheet.png`, `paper.png` and `sheet.mind`, and push to `main`. The deploy takes a few minutes.
-2. Open the new CV on a laptop (or print it at 100 %) and test it with the phone against the live site.
+2. Open the new CV (`private/cv.pdf`) on a laptop, or print it at 100 %, scan its QR code with the phone's camera and test it against the live site.

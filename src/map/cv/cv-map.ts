@@ -437,19 +437,17 @@ class CvMap implements MapModule {
     const idle = this.reduced ? 0 : motion ? smoothstep(LIFT.start + LIFT.length, LIFT.start + LIFT.length + 1.5, t) : 1;
     const sweep = motion && t < SWEEP.start + SWEEP.length ? 1.04 - 1.08 * progress(t, SWEEP.start, SWEEP.length) : -1;
 
-    // The copy: from lying on the page to its rest pose, turned by the reader's finger and floating gently.
+    // The copy: from lying on the page to its rest pose, turned by the reader's finger. Once out it stays
+    // still, with no sway or bob (James, 17 Dec 2026: "just let it be there and just leave it like that");
+    // only its layers breathe a little in depth.
     if (!this.dragging) {
       this.yaw.step(0, dt, 5, 0.6);
       this.pitch.step(0, dt, 5, 0.6);
     }
-    this.euler.set(
-      this.pitch.value + idle * 0.03 * Math.sin(0.31 * this.time + 1.3),
-      this.yaw.value + idle * 0.045 * Math.sin(0.43 * this.time),
-      0,
-    );
+    this.euler.set(this.pitch.value, this.yaw.value, 0);
     this.turned.setFromEuler(this.euler);
     this.finalQuaternion.copy(this.restQuaternion).multiply(this.turned);
-    this.restPoint(this.restPosition, scale).addScaledVector(this.up, idle * 0.006 * Math.sin(0.8 * this.time));
+    this.restPoint(this.restPosition, scale);
     this.copy.position.copy(this.restPosition).multiplyScalar(lift);
     this.copy.position.y += (1 - lift) * (0.002 / scale); // just above the paper, never in it
     this.copy.quaternion.slerpQuaternions(ON_PAGE, this.finalQuaternion, lift);

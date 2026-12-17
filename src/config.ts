@@ -2,7 +2,9 @@
 // the printed sheet (21 cm on A4).
 //
 // Some values can be changed from the address bar while testing on a phone, for
-// example ?mincf=0.0001&beta=500&smooth=10&face=0.5. They are read once on load.
+// example ?mincf=0.0001&beta=500&steady=2&face=0.5. They are read once on load.
+
+import type { SteadySettings } from './ar/steady';
 
 const params = new URLSearchParams(location.search);
 
@@ -18,6 +20,26 @@ function cameraSize(raw: string | null): { width: number; height: number } | nul
   if (raw === '480') return null;
   if (raw === '1080') return { width: 1920, height: 1080 };
   return { width: 1280, height: 720 };
+}
+
+/** The hold against a trembling hand (see steady below), its thresholds scaled by strength; 0 turns it off. */
+function steadySettings(strength: number): SteadySettings | null {
+  if (strength <= 0) return null;
+  return {
+    positionWindow: 0.6,
+    tiltWindow: 3,
+    tiltTrim: 0.4,
+    move: 0.05 * strength,
+    depth: 0.12 * strength,
+    roll: 4 * strength,
+    tilt: 20 * strength,
+    startTime: 0.1,
+    followRate: 5,
+    tiltRate: 3,
+    rampTime: 0.3,
+    settle: 0.3,
+    settleTime: 0.3,
+  };
 }
 
 /** The smallest and largest the map can be, in map scale (see mapScale). */
@@ -66,7 +88,20 @@ export const config = {
     missTolerance: 6,
   },
 
-  /** How quickly the shown map catches up with the tracked sheet, per second. Lower is smoother, higher is snappier. ?smooth= */
+  /**
+   * The shown map holds still while the tracked sheet only trembles, and glides after it when the phone
+   * really moves (src/ar/steady.ts). James, 17 Dec 2026: the copy came out "very shaky"; every hand shakes,
+   * and it should "just be there" instead of reacting to every shake. At strength 1 it follows once the
+   * sheet has moved 5 % of its distance across the view (about 3 degrees of a turning phone, more than a
+   * hand sways while it holds still), 12 % towards or away, turned 4 degrees in its own plane, or tilted
+   * 20 degrees (MindAR's tilt is very noisy; a turning phone needs no tilt change, see steady.ts). On
+   * MindAR poses recorded from a shaking simulated camera it held the copy completely still, where the old
+   * smoothing moved it about 38 px a frame. ?steady= sets the strength: 2 holds through twice as much,
+   * 0 turns the hold off and goes back to gliding a little every frame at followRate.
+   */
+  steady: steadySettings(numberParam('steady', 1, 0, 4)),
+
+  /** With the hold off (?steady=0): how quickly the shown map catches up, per second. Lower is smoother. ?smooth= */
   followRate: numberParam('smooth', 14, 1, 60),
 
   /**
