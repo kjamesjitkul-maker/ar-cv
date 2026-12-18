@@ -166,6 +166,8 @@ export class PreviewViewer {
     this.controls.addEventListener('start', this.handleDragStart);
     this.controls.addEventListener('end', this.handleDragEnd);
     this.look = new PhoneLook(() => this.events.onPhoneLook());
+    // npm run dev only: lets a test script read the view's state (window.__preview).
+    if (import.meta.env.DEV) (window as unknown as { __preview?: PreviewViewer }).__preview = this;
 
     this.tap = new TapDetector(this.renderer.domElement, this.handleTap);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);

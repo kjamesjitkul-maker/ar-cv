@@ -5,23 +5,47 @@
 // on it. Turning the phone left shows the copy's right side, tilting it to look further down shows it from
 // above. Rolling the phone changes nothing.
 //
+// Steadiness (James, the same day: "is it possible to make the jitters even less?"): a hand that means to
+// hold still still sways by a degree or so, slowly, which smoothing alone cannot hide without making every
+// real move sluggish. So the view ignores the phone while it stays within a small dead zone round where the
+// view points (DEAD_ZONE), follows it once it leaves, and eases after it on a spring that starts and stops
+// gently and filters out the fast tremor (SPRING).
+//
 // Reads the deviceorientation event, which iPhones send only after the reader allows motion access
 // (askMotion in the tap that opens the view). Computers send none, so the view then stays as it is.
 
 import { MathUtils } from 'three';
 
-/** How fast the view catches up with the phone, per second: smooths out a trembling hand. */
-const FOLLOW_RATE = 9;
-/** Within this of straight down or up (the up part of the aim), the phone's heading is too unsure to use. */
+/** Movements within this of where the view points are ignored (radians, about 2 degrees): a hand holding still. */
+const DEAD_ZONE = MathUtils.degToRad(2);
+/** How briskly the view eases after the phone (per second): a spring with no overshoot. */
+const SPRING = 18;
+/** The heading counts fully while the aim's up part is under this... */
+const FLAT_START = 0.85;
+/** ...less and less above it, and not at all from here: near straight down or up the heading is too unsure. */
 const FLAT = 0.97;
+
+/** One step of a critically damped spring towards target: the new value and speed. */
+function spring(value: number, speed: number, target: number, dt: number): [number, number] {
+  const fade = Math.exp(-SPRING * dt);
+  const offset = value - target;
+  const push = (speed + SPRING * offset) * dt;
+  return [target + (offset + push) * fade, (speed - SPRING * push) * fade];
+}
 
 export class PhoneLook {
   /** The view's turn round the vertical since the start, in radians, smoothed (positive: phone turned left). */
   yaw = 0;
   /** The change in the view's angle from straight above, in radians, smoothed (negative: phone looks further down). */
   pitch = 0;
-  private targetYaw = 0;
-  private targetPitch = 0;
+  private yawSpeed = 0;
+  private pitchSpeed = 0;
+  /** Where the phone points, as turned since the start (radians). */
+  private phoneYaw = 0;
+  private phonePitch = 0;
+  /** Where the view heads: follows the phone only once it leaves the dead zone. */
+  private aimYaw = 0;
+  private aimPitch = 0;
   private lastHeading: number | null = null;
   private lastPolar: number | null = null;
   private active = false;
@@ -43,10 +67,24 @@ export class PhoneLook {
    * past a limit moves the reference instead, so the view answers at once when the phone comes back.
    */
   step(dt: number, minPitch: number, maxPitch: number): void {
-    this.targetPitch = MathUtils.clamp(this.targetPitch, Math.min(minPitch, 0), Math.max(maxPitch, 0));
-    const k = 1 - Math.exp(-FOLLOW_RATE * dt);
-    this.yaw += (this.targetYaw - this.yaw) * k;
-    this.pitch += (this.targetPitch - this.pitch) * k;
+    const low = Math.min(minPitch, 0);
+    const high = Math.max(maxPitch, 0);
+    this.phonePitch = MathUtils.clamp(this.phonePitch, low, high);
+
+    // The dead zone: the aim moves only by as much as the phone has gone past its edge.
+    const yawOff = this.phoneYaw - this.aimYaw;
+    const pitchOff = this.phonePitch - this.aimPitch;
+    const off = Math.hypot(yawOff, pitchOff);
+    if (off > DEAD_ZONE) {
+      const share = (off - DEAD_ZONE) / off;
+      this.aimYaw += yawOff * share;
+      this.aimPitch += pitchOff * share;
+    }
+    this.aimPitch = MathUtils.clamp(this.aimPitch, low, high);
+
+    if (dt <= 0) return;
+    [this.yaw, this.yawSpeed] = spring(this.yaw, this.yawSpeed, this.aimYaw, dt);
+    [this.pitch, this.pitchSpeed] = spring(this.pitch, this.pitchSpeed, this.aimPitch, dt);
   }
 
   dispose(): void {
@@ -67,13 +105,14 @@ export class PhoneLook {
     const heading = Math.atan2(-east, north);
     const polar = Math.acos(MathUtils.clamp(-up, -1, 1));
 
-    if (this.lastPolar !== null) this.targetPitch += polar - this.lastPolar;
+    if (this.lastPolar !== null) this.phonePitch += polar - this.lastPolar;
     if (Math.abs(up) < FLAT) {
       if (this.lastHeading !== null) {
         let turn = heading - this.lastHeading;
         if (turn > Math.PI) turn -= 2 * Math.PI;
         else if (turn < -Math.PI) turn += 2 * Math.PI;
-        this.targetYaw += turn;
+        // Near flat a tiny tilt swings the heading a lot, so it counts for less there.
+        this.phoneYaw += turn * (1 - MathUtils.smoothstep(Math.abs(up), FLAT_START, FLAT));
       }
       this.lastHeading = heading;
     } else {

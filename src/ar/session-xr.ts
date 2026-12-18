@@ -25,6 +25,7 @@ import { PinchZoom } from '../stage/pinch';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 import type { Xr8, Xr8CameraStatus, Xr8ImageDetail, Xr8Module, Xr8TrackingStatus } from '../types/xr8';
+import { CameraSteady } from './camera-steady';
 import { ArStartError, type ArEvents, type ArView } from './types';
 import { WorldHold } from './world-hold';
 
@@ -115,6 +116,8 @@ export class XrSession implements ArView {
   private readonly sizedDebug: THREE.Group | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private hold: WorldHold;
+  /** Smooths the camera with room tracking (config.cameraSteady), or null when that is off. */
+  private readonly cameraSteady = config.cameraSteady ? new CameraSteady(config.cameraSteady) : null;
   private tap: TapDetector | null = null;
   private pinch: PinchZoom | null = null;
   private dragTurn: DragTurn | null = null;
@@ -472,7 +475,25 @@ export class XrSession implements ArView {
       this.display.quaternion.copy(this.hold.quaternion);
       this.display.scale.setScalar(this.hold.width);
     }
+    this.steadyCamera(dt);
     this.map?.update({ dt, time: this.time, camera: this.camera, scale: this.zoomShown });
+  }
+
+  /**
+   * With room tracking: draws from a smoothed camera (camera-steady.ts). The engine has just set the camera
+   * from its own estimate for this frame (its three.js part runs before this one), and sets it again next
+   * frame, so this changes only what is drawn and what a tap hits, never the tracking.
+   */
+  private steadyCamera(dt: number): void {
+    if (!this.cameraSteady || !this.camera) return;
+    if (!this.world || !this.hold.ready) {
+      this.cameraSteady.reset(); // nothing shown yet, or the copy follows the CV: draw as the engine says
+      return;
+    }
+    this.cameraSteady.update(this.camera.position, this.camera.quaternion, this.hold.width, dt);
+    this.camera.position.copy(this.cameraSteady.position);
+    this.camera.quaternion.copy(this.cameraSteady.quaternion);
+    this.camera.updateMatrixWorld();
   }
 
   private updateZoom(dt: number): void {

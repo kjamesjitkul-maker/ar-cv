@@ -4,6 +4,7 @@
 // Some values can be changed from the address bar while testing on a phone, for
 // example ?mincf=0.0001&beta=500&hold=follow&face=0.5. They are read once on load.
 
+import type { CameraSteadySettings } from './ar/camera-steady';
 import type { SteadySettings } from './ar/steady';
 import type { AnchorSettings } from './ar/world-hold';
 
@@ -62,6 +63,20 @@ function anchorSettings(strength: number): AnchorSettings {
   };
 }
 
+/** The smoothing of the AR camera with room tracking (see cameraSteady below); 0 turns it off. */
+function cameraSteadySettings(strength: number): CameraSteadySettings | null {
+  if (strength <= 0) return null;
+  return {
+    moveCutoff: 0.4 / strength,
+    moveSpeedUp: 5 / strength,
+    turnCutoff: 2 / strength,
+    turnSpeedUp: 20 / strength,
+    speedCutoff: 1,
+    jump: 1,
+    jumpTurn: 30,
+  };
+}
+
 /** The smallest and largest the map can be, in map scale (see mapScale). */
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 6;
@@ -84,6 +99,17 @@ export const config = {
    * corrected itself), and then glides there. ?anchor= scales the thresholds.
    */
   anchor: anchorSettings(numberParam('anchor', 1, 0.2, 5)),
+
+  /**
+   * With room tracking, the camera the scene is drawn from is smoothed (src/ar/camera-steady.ts), as the
+   * engine's estimate of where the phone is wobbles by a millimetre or two every frame and the copy floats
+   * close to the phone. James, 18 Dec 2026: "is it possible to make the jitters even less?" While the phone
+   * is nearly still the position is averaged hard (0.4 Hz); each CV width per second of movement loosens
+   * it by 5 Hz, so real moves are followed. The turn, already clean, is smoothed lightly (2 Hz, plus 20 Hz
+   * per radian per second). In a simulation with 1.5 mm of wobble the copy shook about 5 times less while
+   * held still. ?camsteady= scales it (2: steadier but trails moves more; 0: off).
+   */
+  cameraSteady: cameraSteadySettings(numberParam('camsteady', 1, 0, 4)),
 
   /** With room tracking: the copy fades out if the room is tracked poorly this long while the CV is out of view (ms). */
   poorRoomMs: 2000,
