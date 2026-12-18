@@ -43,6 +43,41 @@ function shadowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
+/**
+ * The desk under a lamp, as the page's backdrop draws it (app.css, --desk-lamp), drawn once. The view
+ * paints it itself, so its canvas is solid like the camera view's: a see-through canvas over the page's
+ * layers flickered on an iPhone (James, 18 Dec 2026). Drawn in shares of the width and height and then
+ * stretched to the screen, as the CSS gradients are.
+ */
+function deskTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (g) {
+    g.fillStyle = '#121110';
+    g.fillRect(0, 0, size, size);
+    // Ellipse at (x, y) with radii (rx, ry), all shares of the side; colour fading out at `end` of the way.
+    const glow = (x: number, y: number, rx: number, ry: number, rgb: string, alpha: number, end: number): void => {
+      g.save();
+      g.translate(x * size, y * size);
+      g.scale(rx * size, ry * size);
+      const gradient = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gradient.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+      gradient.addColorStop(end, `rgba(${rgb}, 0)`);
+      g.fillStyle = gradient;
+      g.fillRect(-4, -4, 8, 8);
+      g.restore();
+    };
+    glow(0.5, 1.2, 1.2, 0.8, '0, 0, 0', 0.55, 0.6);
+    glow(0.3, 0.18, 0.9, 0.6, '244, 228, 204', 0.09, 0.7);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 export class PreviewViewer {
   private readonly container: HTMLElement;
   private readonly events: PreviewEvents;
@@ -75,10 +110,17 @@ export class PreviewViewer {
     this.events = events;
     this.reducedMotion = reducedMotion;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // A solid canvas, with the desk drawn in it (deskTexture). The context is made here because three.js
+    // always asks for a see-through one, even with alpha: false.
+    const canvas = document.createElement('canvas');
+    const attributes: WebGLContextAttributes = { alpha: false, antialias: true, depth: true, stencil: true };
+    const context = canvas.getContext('webgl2', attributes) ?? canvas.getContext('webgl', attributes);
+    if (!context) throw new Error('WebGL is not available');
+    this.renderer = new THREE.WebGLRenderer({ canvas, context });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.maxPixelRatio));
     this.renderer.domElement.className = 'stage-canvas';
     container.append(this.renderer.domElement);
+    this.scene.background = deskTexture();
 
     // The virtual sheet, lying flat in map space: 1 unit wide, origin at its centre.
     const paperTexture = new THREE.TextureLoader().load(paperUrl);
@@ -159,6 +201,7 @@ export class PreviewViewer {
       material?.map?.dispose();
       material?.dispose();
     });
+    (this.scene.background as THREE.Texture | null)?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();

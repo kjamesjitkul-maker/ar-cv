@@ -103,22 +103,27 @@ button {
 
 /* ---------- Layers ---------- */
 
-/* A warm desk under a lamp, with a little grain so it is not a flat fill. */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background:
+/* A warm desk under a lamp, with a little grain on the start screen so it is not a flat fill. */
+:root {
+  --desk-lamp:
     radial-gradient(90% 60% at 30% 18%, rgba(244, 228, 204, 0.09), transparent 70%),
     radial-gradient(120% 80% at 50% 120%, rgba(0, 0, 0, 0.55), transparent 60%),
     var(--desk);
 }
 
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--desk-lamp);
+}
+
+/* Plain grain, no blend mode: a blended layer under a live 3D picture can make Safari flicker on an
+   iPhone (James saw the no-camera view flicker, 18 Dec 2026). */
 .backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
-  opacity: 0.07;
-  mix-blend-mode: overlay;
+  opacity: 0.045;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -136,6 +141,17 @@ button {
 
 body[data-mode="ar"] .stage {
   background: #000;
+}
+
+/* The no-camera view paints the desk in its own solid canvas (fallback/viewer.ts). The stage shows the
+   same desk until its first frame, and nothing lies underneath for Safari to mix in every frame: layers
+   under that view made it flicker on an iPhone (James, 18 Dec 2026). */
+body[data-mode="preview"] .stage {
+  background: var(--desk-lamp);
+}
+
+body[data-mode="preview"] .backdrop {
+  display: none;
 }
 
 .stage-canvas {
@@ -643,6 +659,13 @@ body[data-mode="ar"][data-tracking="no"] .scan-help {
   transition: opacity 300ms var(--ease), visibility 0s;
 }
 
+/* Only the camera view uses them; elsewhere they are gone, so their masks and animations never run over
+   the no-camera view's 3D picture. */
+body:not([data-mode="ar"]) .scan,
+body:not([data-mode="ar"]) .scan-help {
+  display: none;
+}
+
 .scan {
   position: absolute;
   inset: 0;
@@ -685,6 +708,12 @@ body[data-mode="ar"][data-tracking="no"] .scan-help {
   -webkit-mask: linear-gradient(90deg, transparent 8%, #000 30%, #000 70%, transparent 92%);
   mask: linear-gradient(90deg, transparent 8%, #000 30%, #000 70%, transparent 92%);
   animation: sweep 2.8s var(--ease) infinite;
+}
+
+/* Still while hidden (the page is found): nothing moving under the 3D copy. */
+body:not([data-tracking="no"]) .scan-frame,
+body:not([data-tracking="no"]) .scan-frame::after {
+  animation: none;
 }
 
 @keyframes breathe {
