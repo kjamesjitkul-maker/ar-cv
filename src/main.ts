@@ -9,6 +9,9 @@
 //              ?fakecam=denied and ?fakecam=none simulate a refused or missing camera
 //   ?mincf= ?beta= ?smooth= ?face=   tracking and smoothing settings, see src/config.ts
 
+// Fonts are bundled with the app, nothing loads from a font service. Sanchez is the CV's own heading font.
+import '@fontsource-variable/geist/index.css';
+import '@fontsource/sanchez/latin-400.css';
 import './styles/app.css';
 import { App } from './app';
 

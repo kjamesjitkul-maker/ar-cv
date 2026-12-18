@@ -3,9 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c0e13" />
+    <meta name="theme-color" content="#121110" />
     <meta name="description" content="James's CV, with a 3D copy that comes out of the page." />
     <title>James · AR CV</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="James · AR CV" />
+    <meta property="og:description" content="Point your phone at my CV and a 3D copy comes out of the page." />
+    <meta property="og:url" content="https://kjamesjitkul-maker.github.io/ar-cv/" />
+    <meta property="og:image" content="https://kjamesjitkul-maker.github.io/ar-cv/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       // ?check opens the diagnostics page instead of the app; hide the landing before it paints.
       if (new URLSearchParams(location.search).has('check')) document.documentElement.dataset.page = 'check';
@@ -16,12 +26,22 @@
     <div id="stage" class="stage"></div>
 
     <main id="landing" class="landing">
-      <section class="glass landing-card" aria-labelledby="landing-title">
+      <div class="landing-sheet" aria-hidden="true">
+        <div class="sheet">
+          <img class="sheet-paper" src="/src/assets/cv/page.png" width="2048" height="2897" alt="" decoding="async" />
+          <img class="sheet-copy" src="/src/assets/cv/page.png" width="2048" height="2897" alt="" decoding="async" />
+        </div>
+      </div>
+      <section class="landing-card" aria-labelledby="landing-title">
+        <p class="kicker">Kornchirat Jitkul · Logistics Engineering</p>
         <h1 id="landing-title">Hi, I'm James.</h1>
-        <p class="lede">Point your camera at my CV.</p>
+        <p class="lede">Point your phone at my CV, printed or on a screen, and a 3D copy comes out of the page. Tap any part to read more.</p>
         <div class="actions">
-          <button id="start-ar" class="button primary" type="button">Start AR</button>
-          <button id="open-preview" class="button glass" type="button">View without camera</button>
+          <button id="start-ar" class="button primary" type="button">
+            <span>Start AR</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
+          <button id="open-preview" class="button quiet" type="button">View without camera</button>
         </div>
         <p id="landing-note" class="note" role="status" hidden></p>
         <p class="credit">
@@ -43,13 +63,16 @@
         <div class="scan-frame"></div>
       </div>
       <div class="scan-help">
-        <p class="glass pill">Point at the CV</p>
+        <p class="glass scan-tip"><strong>Point at my CV</strong> Fit the whole page inside the corners.</p>
         <button id="scan-preview" class="text-button" type="button">Can't find it? View without camera</button>
       </div>
 
       <div class="preview-bar">
         <p id="drag-hint" class="glass pill">Tap to read · drag to turn · pinch to zoom</p>
-        <button id="use-camera" class="button glass" type="button">Use camera</button>
+        <button id="use-camera" class="button primary compact" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" /><circle cx="12" cy="12.5" r="3.2" /></svg>
+          <span>Use camera</span>
+        </button>
       </div>
 
       <p id="debug-panel" class="debug-panel" hidden></p>

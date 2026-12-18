@@ -1,17 +1,41 @@
 /* AR CV: landing, the AR and no-camera views, cards and toasts.
-   The look is a first pass at the brief's liquid glass; tune it on the iPhone. */
+   The look follows the CV itself: paper on a warm dark desk, the CV's slab serif (Sanchez)
+   for headings, Geist for the interface, and one warm accent used sparingly. */
 
 :root {
   color-scheme: dark;
-  --ink: #f5f6fa;
-  --ink-soft: rgba(245, 246, 250, 0.72);
-  --glass-bg: rgba(22, 24, 31, 0.42);
-  --glass-edge: rgba(255, 255, 255, 0.24);
-  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+
+  /* One warm grey family. */
+  --desk: #121110;
+  --desk-raised: #1b1917;
+  --paper: #f4f1ea;
+  --ink: #f4f1ea;
+  --ink-soft: rgba(244, 241, 234, 0.72);
+  --ink-faint: rgba(244, 241, 234, 0.5);
+  --line: rgba(244, 241, 234, 0.16);
+  --accent: #e0693f;
+
+  --glass-bg: rgba(26, 24, 22, 0.62);
+  --glass-edge: rgba(255, 246, 232, 0.16);
+  --glass-shadow: 0 1px 2px rgba(10, 7, 4, 0.3), 0 12px 32px -8px rgba(10, 7, 4, 0.5);
+
+  --font-ui: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Sanchez", "Rockwell", Georgia, serif;
+
+  --radius-sheet: 26px;
+  --radius-control: 14px;
+  --radius-pill: 12px;
+
   --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
   --safe-top: max(14px, env(safe-area-inset-top));
   --safe-bottom: max(18px, env(safe-area-inset-bottom));
+
+  --z-stage: 0;
+  --z-landing: 10;
+  --z-hud: 20;
+  --z-card: 30;
+  --z-toast: 40;
 }
 
 * {
@@ -25,11 +49,13 @@ body {
 }
 
 body {
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 15px/1.5 var(--font-ui);
+  font-optical-sizing: auto;
   color: var(--ink);
-  background: #0c0e13;
+  background: var(--desk);
   overflow: hidden;
   overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
@@ -44,6 +70,11 @@ button {
   cursor: pointer;
 }
 
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -53,12 +84,11 @@ button {
 .glass {
   position: relative;
   background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--glass-edge);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 248, 236, 0.18),
     var(--glass-shadow);
 }
 
@@ -68,19 +98,28 @@ button {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 42%);
+  background: linear-gradient(160deg, rgba(255, 248, 236, 0.08), rgba(255, 248, 236, 0) 45%);
 }
 
 /* ---------- Layers ---------- */
 
+/* A warm desk under a lamp, with a little grain so it is not a flat fill. */
 .backdrop {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(60% 42% at 18% 22%, rgba(96, 122, 255, 0.55), transparent 70%),
-    radial-gradient(52% 40% at 88% 68%, rgba(255, 138, 112, 0.42), transparent 70%),
-    radial-gradient(56% 36% at 46% 104%, rgba(70, 200, 168, 0.34), transparent 70%),
-    #0c0e13;
+    radial-gradient(90% 60% at 30% 18%, rgba(244, 228, 204, 0.09), transparent 70%),
+    radial-gradient(120% 80% at 50% 120%, rgba(0, 0, 0, 0.55), transparent 60%),
+    var(--desk);
+}
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* The AR camera view or the no-camera view. Its own stacking context, so MindAR's
@@ -88,7 +127,7 @@ button {
 .stage {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: var(--z-stage);
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -113,23 +152,10 @@ body[data-mode="ar"] .stage {
   height: 100% !important;
 }
 
-.landing {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: var(--safe-top) 20px var(--safe-bottom);
-}
-
-body:not([data-mode="landing"]) .landing {
-  display: none;
-}
-
 .hud {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-hud);
   pointer-events: none;
 }
 
@@ -145,75 +171,336 @@ body[data-mode="landing"] .hud {
 
 /* ---------- Landing ---------- */
 
+/* Phone: the CV picture fills the top, the words and buttons sit at the bottom, near the thumb. */
+.landing {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-landing);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: var(--safe-top) 22px var(--safe-bottom);
+}
+
+body:not([data-mode="landing"]) .landing {
+  display: none;
+}
+
+.landing-sheet {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  perspective: 1100px;
+}
+
+/* The printed page (faint, with scan corners) and the copy that comes out of it. */
+.sheet {
+  position: relative;
+  height: min(78%, 460px);
+  aspect-ratio: 2048 / 2897;
+  transform: rotateX(10deg) rotateY(-18deg) rotateZ(2deg);
+  transform-style: preserve-3d;
+  animation: sheet-in 900ms var(--ease) both;
+}
+
+.sheet img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.sheet-paper {
+  opacity: 0.16;
+  filter: grayscale(1);
+  transform: translate3d(-12%, 7%, -40px);
+}
+
+.sheet::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  border: 2px solid var(--paper);
+  border-radius: 14px;
+  opacity: 0.5;
+  transform: translate3d(-12%, 7%, -40px);
+  -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / calc(100% - 56px) 100% no-repeat,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 56px) no-repeat;
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / calc(100% - 56px) 100% no-repeat,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 56px) no-repeat;
+  mask-composite: exclude;
+}
+
+.sheet-copy {
+  box-shadow:
+    0 2px 4px rgba(10, 7, 4, 0.35),
+    0 40px 70px -24px rgba(10, 7, 4, 0.85);
+  transform: translate3d(4%, -4%, 30px);
+  animation: sheet-float 6s ease-in-out 900ms infinite;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: rotateX(18deg) rotateY(-26deg) rotateZ(2deg) translateY(16px);
+  }
+}
+
+@keyframes sheet-float {
+  0%,
+  100% {
+    transform: translate3d(4%, -4%, 30px);
+  }
+  50% {
+    transform: translate3d(4%, -6.5%, 44px);
+  }
+}
+
 .landing-card {
-  width: min(100%, 380px);
-  padding: 30px 24px 24px;
-  border-radius: 30px;
-  text-align: center;
+  justify-self: center;
+  width: min(100%, 440px);
+  padding: 12px 0 4px;
+}
+
+/* The words come in one after another. */
+.landing-card > * {
+  animation: rise 700ms var(--ease) both;
+}
+
+.landing-card > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.landing-card > :nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.landing-card > :nth-child(n + 4) {
+  animation-delay: 180ms;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.kicker {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink-faint);
 }
 
 .landing-card h1 {
-  margin: 0 0 6px;
-  font-size: 28px;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+  font-family: var(--font-head);
+  font-weight: 400;
+  font-size: clamp(36px, 10.5vw, 52px);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
 }
 
 .lede {
-  margin: 0 0 24px;
+  max-width: 34ch;
+  margin: 0 0 22px;
   color: var(--ink-soft);
   font-size: 16px;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .actions {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .note {
-  margin: 16px 0 0;
+  margin: 14px 0 0;
   font-size: 13px;
   color: var(--ink-soft);
 }
 
 /* The engine's credit, as its licence asks: there, but quiet. */
 .credit {
-  margin: 18px 0 0;
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: var(--ink-soft);
-  opacity: 0.7;
+  max-width: 46ch;
+  margin: 16px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+  opacity: 0.8;
 }
 
 .credit a {
   color: inherit;
+  text-underline-offset: 2px;
+}
+
+/* Short and narrow screens: words only. */
+@media (max-height: 560px) and (max-width: 699px) {
+  .landing {
+    grid-template-rows: 1fr;
+    align-items: center;
+  }
+
+  .landing-sheet {
+    display: none;
+  }
+}
+
+/* Wide screens (a computer, a tablet or a phone on its side): words on the left, the CV picture on the right. */
+@media (min-width: 700px) and (min-aspect-ratio: 5 / 4) {
+  .landing {
+    grid-template-rows: 1fr;
+    grid-template-columns: minmax(0, 440px) minmax(0, 560px);
+    justify-content: center;
+    align-items: center;
+    column-gap: clamp(24px, 6vw, 96px);
+    padding: var(--safe-top) max(28px, env(safe-area-inset-right)) var(--safe-bottom) max(28px, env(safe-area-inset-left));
+  }
+
+  .landing-sheet {
+    order: 2;
+    height: min(78vh, 640px);
+    height: min(78dvh, 640px);
+  }
+
+  .landing-card {
+    justify-self: stretch;
+  }
+
+  .actions {
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 10px;
+  }
+}
+
+@media (min-width: 700px) and (min-aspect-ratio: 5 / 4) and (max-height: 560px) {
+  .landing-card h1 {
+    font-size: 40px;
+  }
+
+  .lede {
+    margin-bottom: 18px;
+    font-size: 15px;
+  }
+
+  .credit {
+    margin-top: 12px;
+  }
+}
+
+@media (min-width: 860px) and (min-height: 600px) {
+  .landing {
+    padding: 48px;
+  }
+
+  .landing-card {
+    padding-bottom: 24px;
+  }
+
+  .landing-card h1 {
+    font-size: 60px;
+  }
 }
 
 /* ---------- Buttons and pills ---------- */
 
 .button {
-  min-height: 50px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
   padding: 12px 20px;
-  border-radius: 999px;
-  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: transparent;
   font-weight: 600;
   font-size: 16px;
-  transition: transform 160ms var(--ease), opacity 160ms var(--ease);
+  letter-spacing: -0.01em;
+  transition:
+    transform 180ms var(--ease),
+    background-color 200ms var(--ease),
+    border-color 200ms var(--ease),
+    box-shadow 200ms var(--ease),
+    opacity 160ms var(--ease);
+}
+
+.button svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 220ms var(--spring);
 }
 
 .button:active {
-  transform: scale(0.97);
+  transform: scale(0.98) translateY(1px);
 }
 
 .button.primary {
-  background: #f5f6fa;
-  color: #11131a;
+  justify-content: space-between;
+  padding-inline: 22px 18px;
+  background: var(--paper);
+  color: #161412;
   border-color: transparent;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 0 -2px 0 rgba(22, 20, 18, 0.12),
+    0 10px 30px -12px rgba(244, 228, 204, 0.45);
+}
+
+.button.compact {
+  justify-content: center;
+  min-height: 48px;
+  padding-inline: 18px 22px;
+}
+
+.button.quiet {
+  color: var(--ink);
 }
 
 .button:disabled {
   opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .button.primary:hover {
+    background: #fffdf8;
+    box-shadow:
+      inset 0 -2px 0 rgba(22, 20, 18, 0.12),
+      0 14px 36px -12px rgba(244, 228, 204, 0.6);
+  }
+
+  .button.primary:hover svg:last-child {
+    transform: translateX(3px);
+  }
+
+  .button.quiet:hover {
+    background: rgba(244, 241, 234, 0.06);
+    border-color: rgba(244, 241, 234, 0.3);
+  }
+
+  .round-button:hover:not(:disabled) {
+    background: rgba(244, 241, 234, 0.14);
+  }
+
+  .text-button:hover {
+    text-decoration-color: var(--ink);
+  }
+
+  .credit a:hover {
+    color: var(--ink-soft);
+  }
 }
 
 .round-button {
@@ -224,7 +511,15 @@ body[data-mode="landing"] .hud {
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--glass-edge);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(244, 241, 234, 0.08);
+  transition:
+    transform 180ms var(--ease),
+    background-color 200ms var(--ease),
+    opacity 160ms var(--ease);
+}
+
+.round-button:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .round-button svg {
@@ -238,27 +533,32 @@ body[data-mode="landing"] .hud {
 }
 
 .round-button:disabled {
-  opacity: 0.35;
+  opacity: 0.3;
 }
 
 .pill {
   margin: 0;
-  padding: 10px 18px;
-  border-radius: 999px;
-  font-size: 15px;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
   font-weight: 500;
+  letter-spacing: -0.005em;
   white-space: nowrap;
 }
 
 .text-button {
   padding: 10px 12px;
   border: 0;
+  border-radius: 8px;
   background: none;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 500;
   color: var(--ink);
   text-decoration: underline;
-  text-underline-offset: 3px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  text-decoration-color: rgba(244, 241, 234, 0.45);
+  text-underline-offset: 4px;
+  text-shadow: 0 1px 8px rgba(10, 7, 4, 0.8);
+  transition: text-decoration-color 200ms var(--ease);
 }
 
 /* ---------- HUD ---------- */
@@ -269,12 +569,39 @@ body[data-mode="landing"] .hud {
   right: 16px;
 }
 
+/* "Opening the camera…", with a small light that pulses while it waits. */
 .status {
   position: absolute;
   left: 50%;
   bottom: calc(var(--safe-bottom) + 24px);
   transform: translateX(-50%);
   display: none;
+  padding-left: 34px;
+}
+
+.status::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
 }
 
 body[data-mode="starting"] .status {
@@ -301,7 +628,7 @@ body[data-mode="ar"][data-tracking="yes"][data-zoom-hint="yes"] .zoom-hint {
   transition: opacity 400ms var(--ease), visibility 0s;
 }
 
-/* The scanning hint: a faint page outline and "Point at the CV". */
+/* The scanning hint: viewfinder corners and "Point at my CV". */
 .scan,
 .scan-help {
   opacity: 0;
@@ -324,24 +651,66 @@ body[data-mode="ar"][data-tracking="no"] .scan-help {
   pointer-events: none;
 }
 
+/* Only the four corners of a rounded frame show: the border is masked away along the middle of each side. */
 .scan-frame {
-  width: min(64vw, 44vh);
+  position: relative;
+  width: min(68vw, 46vh);
+  width: min(68vw, 46dvh);
   aspect-ratio: 210 / 297;
-  border: 2px solid rgba(255, 255, 255, 0.75);
-  border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15), inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  border: 3px solid var(--paper);
+  border-radius: 22px;
+  filter: drop-shadow(0 1px 3px rgba(10, 7, 4, 0.5));
+  -webkit-mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / calc(100% - 96px) 100% no-repeat,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 96px) no-repeat;
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / calc(100% - 96px) 100% no-repeat,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 96px) no-repeat;
+  mask-composite: exclude;
   animation: breathe 2.4s ease-in-out infinite;
+}
+
+/* A soft line that sweeps down the frame while it looks for the page: a frame-sized layer with
+   the line at its bottom edge, moved from above the frame to over it. */
+.scan-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent calc(100% - 56px),
+    rgba(244, 241, 234, 0.14) calc(100% - 3px),
+    rgba(244, 241, 234, 0.9) calc(100% - 1px),
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(90deg, transparent 8%, #000 30%, #000 70%, transparent 92%);
+  mask: linear-gradient(90deg, transparent 8%, #000 30%, #000 70%, transparent 92%);
+  animation: sweep 2.8s var(--ease) infinite;
 }
 
 @keyframes breathe {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.7;
     transform: scale(1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.02);
+    transform: scale(1.015);
+  }
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0;
   }
 }
 
@@ -349,17 +718,35 @@ body[data-mode="ar"][data-tracking="no"] .scan-help {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--safe-bottom) + 16px);
+  bottom: calc(var(--safe-bottom) + 12px);
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 4px;
+  padding: 0 20px;
   pointer-events: none;
+}
+
+.scan-tip {
+  margin: 0;
+  padding: 11px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.scan-tip strong {
+  display: block;
+  margin-bottom: 1px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .scan-help .text-button {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 400ms var(--ease);
+  transition: opacity 400ms var(--ease), text-decoration-color 200ms var(--ease);
 }
 
 body[data-scan-help="yes"] .scan-help .text-button {
@@ -374,7 +761,7 @@ body[data-scan-help="yes"] .scan-help .text-button {
   bottom: var(--safe-bottom);
   display: none;
   justify-items: center;
-  gap: 12px;
+  gap: 10px;
   pointer-events: none;
 }
 
@@ -413,13 +800,13 @@ body[data-dragged="yes"] #drag-hint {
 .card-layer {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: var(--z-card);
 }
 
 .card-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.14);
+  background: linear-gradient(to top, rgba(10, 7, 4, 0.45), rgba(10, 7, 4, 0.08) 60%);
 }
 
 .card {
@@ -427,70 +814,114 @@ body[data-dragged="yes"] #drag-hint {
   left: 0;
   right: 0;
   bottom: var(--safe-bottom);
-  width: min(calc(100% - 28px), 460px);
+  width: min(calc(100% - 24px), 480px);
   max-height: 70vh;
+  max-height: 70dvh;
   margin: 0 auto;
-  padding: 20px 20px 14px;
+  padding: 26px 22px 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 28px;
-  --glass-bg: rgba(20, 22, 29, 0.55);
+  border-radius: var(--radius-sheet);
+  --glass-bg: rgba(26, 24, 22, 0.78);
   touch-action: pan-y;
+}
+
+/* The grab bar: the card closes with a swipe down. */
+.card::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: rgba(244, 241, 234, 0.22);
 }
 
 .card-close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+}
+
+.card-close svg {
+  width: 18px;
+  height: 18px;
 }
 
 .card-eyebrow {
-  margin: 0 52px 4px 0;
-  font-size: 12px;
+  margin: 0 52px 6px 0;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  letter-spacing: 0.005em;
+  color: var(--accent);
 }
 
 .card-title {
-  margin: 0 52px 8px 0;
-  font-size: 22px;
-  line-height: 1.2;
+  margin: 0 52px 10px 0;
+  font-family: var(--font-head);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 .card-body {
-  margin: 0 0 14px;
+  max-width: 62ch;
+  margin: 0 0 16px;
+  font-size: 15.5px;
+  line-height: 1.55;
   color: var(--ink-soft);
+  text-wrap: pretty;
 }
 
 .card-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .card-count {
   font-size: 13px;
-  color: var(--ink-soft);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
 }
 
 /* ---------- Toast ---------- */
 
 .toast {
   position: fixed;
-  z-index: 40;
-  top: calc(var(--safe-top) + 56px);
+  z-index: var(--z-toast);
+  top: calc(var(--safe-top) + 58px);
   left: 50%;
   width: max-content;
-  max-width: calc(100% - 32px);
+  max-width: min(calc(100% - 32px), 420px);
   margin: 0;
-  padding: 12px 18px;
-  border-radius: 18px;
+  padding: 13px 16px 13px 38px;
+  border-radius: 16px;
   font-size: 14px;
-  text-align: center;
+  line-height: 1.45;
+  text-wrap: pretty;
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+.toast::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 19px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .noscript {
@@ -502,6 +933,14 @@ body[data-dragged="yes"] #drag-hint {
 @media (prefers-reduced-motion: reduce) {
   .scan-frame {
     animation: none;
-    opacity: 0.85;
+    opacity: 0.9;
+  }
+
+  .scan-frame::after,
+  .sheet,
+  .sheet-copy,
+  .landing-card > *,
+  .status::after {
+    animation: none;
   }
 }

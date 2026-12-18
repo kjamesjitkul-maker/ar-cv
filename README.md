@@ -82,6 +82,10 @@ The build prints three expected warnings that `fs`, `buffer` and `util` were "ex
 
 [MindAR issue #581](https://github.com/hiukim/mind-ar-js/issues/581) reports MindAR 1.2.5 failing on iOS 27 with "Failed to link vertex and fragment shaders". The tracking engine row on the `?check` page shows whether a phone is affected. If the engine fails to start, the app falls back to the no-camera view.
 
+## Fonts
+
+Sanchez (the CV's heading font) and Geist come from `@fontsource/sanchez` and `@fontsource-variable/geist`, under the SIL Open Font License 1.1, and are bundled with the build.
+
 ## The AR engine's licence
 
 The 8th Wall engine binary (`@8thwall/engine-binary`) is © 2026 Niantic Spatial, Inc., used under its licence (https://github.com/8thwall/engine/blob/main/LICENSE), which comes with no warranty. The build ships the licence as `xr/LICENSE.txt`, and the landing card credits the engine.
