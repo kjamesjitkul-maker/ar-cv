@@ -1,270 +1,282 @@
 {
-  "about" : "Made by tools/cv/make-cv.swift from tools/cv/regions.json. Do not edit by hand: change regions.json and run npm run cv.",
+  "aspect" : 1.4151,
   "pieces" : [
     {
-      "id" : "photo",
+      "label" : "Photo",
+      "kind" : "photo",
       "rect" : [
         0.021,
-        0.012,
-        0.211,
-        0.1464
+        0.0148,
+        0.213,
+        0.1498
       ],
-      "kind" : "photo",
       "section" : "header",
-      "label" : "Photo"
+      "id" : "photo"
     },
     {
-      "id" : "name",
+      "label" : "James",
+      "kind" : "title",
+      "rect" : [
+        0.835,
+        0.0198,
+        0.973,
+        0.0495
+      ],
+      "section" : "header",
+      "id" : "nickname"
+    },
+    {
+      "label" : "Name",
+      "kind" : "name",
       "rect" : [
         0.241,
-        0.0276,
-        0.972,
-        0.1082
+        0.0523,
+        0.948,
+        0.1081
       ],
-      "kind" : "name",
       "section" : "header",
-      "label" : "Name"
+      "id" : "name"
     },
     {
-      "id" : "title",
+      "label" : "Logistics Engineering Student",
+      "kind" : "title",
       "rect" : [
         0.242,
-        0.1153,
-        0.771,
-        0.1492
+        0.1088,
+        0.762,
+        0.1428
       ],
-      "kind" : "title",
       "section" : "header",
-      "label" : "Logistics Engineering Student"
+      "id" : "title"
     },
     {
-      "id" : "contact-heading",
-      "rect" : [
-        0.015,
-        0.1832,
-        0.323,
-        0.2171
-      ],
+      "label" : "Contact",
       "kind" : "heading",
-      "section" : "contact",
-      "label" : "Contact"
-    },
-    {
-      "id" : "contact",
       "rect" : [
         0.014,
-        0.227,
-        0.272,
-        0.3819
-      ],
-      "kind" : "block",
-      "section" : "contact",
-      "label" : "Contact"
-    },
-    {
-      "id" : "education-heading",
-      "rect" : [
-        0.015,
-        0.3911,
+        0.1767,
         0.325,
-        0.425
+        0.2127
       ],
-      "kind" : "heading",
-      "section" : "education",
-      "label" : "Education"
+      "section" : "contact",
+      "id" : "contact-heading"
     },
     {
-      "id" : "education",
+      "label" : "Contact",
+      "kind" : "block",
+      "rect" : [
+        0.022,
+        0.224,
+        0.256,
+        0.3597
+      ],
+      "section" : "contact",
+      "id" : "contact"
+    },
+    {
+      "label" : "Education",
+      "kind" : "heading",
+      "rect" : [
+        0.014,
+        0.3724,
+        0.325,
+        0.4085
+      ],
+      "section" : "education",
+      "id" : "education-heading"
+    },
+    {
+      "label" : "Education",
+      "kind" : "block",
       "rect" : [
         0.036,
-        0.4328,
-        0.28,
-        0.5488
+        0.4134,
+        0.307,
+        0.4714
       ],
-      "kind" : "block",
       "section" : "education",
-      "label" : "Education"
+      "id" : "education"
     },
     {
-      "id" : "skills-heading",
-      "rect" : [
-        0.013,
-        0.5509,
-        0.322,
-        0.5856
-      ],
+      "label" : "Key qualities",
       "kind" : "heading",
-      "section" : "skills",
-      "label" : "Skills"
+      "rect" : [
+        0.014,
+        0.4777,
+        0.325,
+        0.5131
+      ],
+      "section" : "qualities",
+      "id" : "qualities-heading"
     },
     {
-      "id" : "skills",
-      "rect" : [
-        0.031,
-        0.5835,
-        0.276,
-        0.7171
-      ],
+      "label" : "Key qualities",
       "kind" : "block",
-      "section" : "skills",
-      "label" : "Skills"
-    },
-    {
-      "id" : "tools-heading",
-      "rect" : [
-        0.015,
-        0.7157,
-        0.324,
-        0.7504
-      ],
-      "kind" : "heading",
-      "section" : "tools",
-      "label" : "Tools"
-    },
-    {
-      "id" : "tools",
       "rect" : [
         0.038,
-        0.7454,
-        0.198,
-        0.7921
+        0.5138,
+        0.295,
+        0.6141
       ],
-      "kind" : "block",
-      "section" : "tools",
-      "label" : "Tools"
+      "section" : "qualities",
+      "id" : "qualities"
     },
     {
-      "id" : "ai-tools",
-      "rect" : [
-        0.048,
-        0.7977,
-        0.283,
-        0.8798
-      ],
-      "kind" : "block",
-      "section" : "ai-tools",
-      "label" : "AI tools"
-    },
-    {
-      "id" : "language-heading",
-      "rect" : [
-        0.017,
-        0.8762,
-        0.328,
-        0.9102
-      ],
+      "label" : "Languages",
       "kind" : "heading",
-      "section" : "languages",
-      "label" : "Languages"
-    },
-    {
-      "id" : "language",
       "rect" : [
-        0.025,
-        0.9074,
-        0.265,
-        0.971
+        0.014,
+        0.6198,
+        0.325,
+        0.6551
       ],
-      "kind" : "block",
       "section" : "languages",
-      "label" : "Languages"
+      "id" : "language-heading"
     },
     {
-      "id" : "experience-heading",
+      "label" : "Languages",
+      "kind" : "block",
+      "rect" : [
+        0.022,
+        0.658,
+        0.24,
+        0.7194
+      ],
+      "section" : "languages",
+      "id" : "language"
+    },
+    {
+      "label" : "Scan to see something cool",
+      "kind" : "block",
+      "rect" : [
+        0.027,
+        0.7216,
+        0.312,
+        0.9675
+      ],
+      "section" : "qr",
+      "id" : "qr"
+    },
+    {
+      "label" : "Experience",
+      "kind" : "heading",
       "rect" : [
         0.341,
-        0.181,
-        0.931,
-        0.2171
+        0.1767,
+        0.936,
+        0.2127
       ],
-      "kind" : "heading",
       "section" : "experience",
-      "label" : "Experience"
+      "id" : "experience-heading"
     },
     {
-      "id" : "exp-ai",
-      "rect" : [
-        0.346,
-        0.2157,
-        0.968,
-        0.2992
-      ],
+      "label" : "PepsiCo",
       "kind" : "block",
-      "section" : "exp-ai",
-      "label" : "AI in Logistics"
-    },
-    {
-      "id" : "exp-twin",
-      "rect" : [
-        0.344,
-        0.3027,
-        0.961,
-        0.4024
-      ],
-      "kind" : "block",
-      "section" : "exp-twin",
-      "label" : "Digital Twin"
-    },
-    {
-      "id" : "exp-pepsico",
-      "rect" : [
-        0.342,
-        0.4066,
-        0.967,
-        0.5537
-      ],
-      "kind" : "block",
-      "section" : "exp-pepsico",
-      "label" : "PepsiCo"
-    },
-    {
-      "id" : "exp-werfen",
       "rect" : [
         0.34,
-        0.5559,
-        0.964,
-        0.6719
+        0.2134,
+        0.975,
+        0.3463
       ],
-      "kind" : "block",
-      "section" : "exp-werfen",
-      "label" : "Werfen"
+      "section" : "experience",
+      "id" : "exp-pepsico"
     },
     {
-      "id" : "exp-committee",
-      "rect" : [
-        0.343,
-        0.6747,
-        0.93,
-        0.7914
-      ],
-      "kind" : "block",
-      "section" : "exp-committee",
-      "label" : "Programme Committee"
-    },
-    {
-      "section" : "exp-crowd",
+      "label" : "Self-taught AI projects",
+      "kind" : "heading",
       "rect" : [
         0.341,
-        0.7942,
-        0.972,
-        0.9264
+        0.359,
+        0.936,
+        0.3943
       ],
-      "kind" : "block",
-      "label" : "Crowd flow",
-      "id" : "exp-crowd"
+      "section" : "projects",
+      "id" : "projects-heading"
     },
     {
-      "section" : "qr",
-      "rect" : [
-        0.59,
-        0.9236,
-        0.972,
-        0.988
-      ],
+      "label" : "Why I build",
       "kind" : "block",
-      "label" : "QR code",
-      "id" : "qr"
+      "rect" : [
+        0.406,
+        0.3979,
+        0.916,
+        0.511
+      ],
+      "section" : "projects",
+      "id" : "projects-quote"
+    },
+    {
+      "label" : "HelloPrint AR demo",
+      "kind" : "block",
+      "rect" : [
+        0.34,
+        0.5166,
+        0.978,
+        0.6014
+      ],
+      "section" : "proj-helloprint",
+      "id" : "proj-helloprint"
+    },
+    {
+      "label" : "MainSlides",
+      "kind" : "block",
+      "rect" : [
+        0.34,
+        0.6085,
+        0.971,
+        0.677
+      ],
+      "section" : "proj-mainslides",
+      "id" : "proj-mainslides"
+    },
+    {
+      "label" : "Orbit 3D",
+      "kind" : "block",
+      "rect" : [
+        0.34,
+        0.6834,
+        0.97,
+        0.7682
+      ],
+      "section" : "proj-orbit",
+      "id" : "proj-orbit"
+    },
+    {
+      "label" : "Cassian",
+      "kind" : "block",
+      "rect" : [
+        0.34,
+        0.7739,
+        0.967,
+        0.8417
+      ],
+      "section" : "proj-cassian",
+      "id" : "proj-cassian"
+    },
+    {
+      "label" : "Personal Home Server",
+      "kind" : "block",
+      "rect" : [
+        0.34,
+        0.8495,
+        0.975,
+        0.9307
+      ],
+      "section" : "proj-homeserver",
+      "id" : "proj-homeserver"
+    },
+    {
+      "label" : "More projects and live demos",
+      "kind" : "block",
+      "rect" : [
+        0.397,
+        0.9456,
+        0.925,
+        0.9689
+      ],
+      "section" : "more",
+      "id" : "more"
     }
   ],
-  "aspect" : 1.4144
+  "about" : "Made by tools/cv/make-cv.swift from tools/cv/regions.json. Do not edit by hand: change regions.json and run npm run cv."
 }

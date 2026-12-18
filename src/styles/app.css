@@ -213,7 +213,7 @@ body:not([data-mode="landing"]) .landing {
 .sheet {
   position: relative;
   height: min(78%, 460px);
-  aspect-ratio: 2048 / 2897;
+  aspect-ratio: 2048 / 2898;
   transform: rotateX(10deg) rotateY(-18deg) rotateZ(2deg);
   transform-style: preserve-3d;
   animation: sheet-in 900ms var(--ease) both;
