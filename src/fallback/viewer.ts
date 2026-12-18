@@ -1,5 +1,5 @@
 // The no-camera view: the same map on a virtual copy of the printed sheet, turned
-// by dragging and zoomed by pinching (or the mouse wheel). Used when the reader taps
+// by dragging or by moving the phone (phone-look.ts), and zoomed by pinching (or the mouse wheel). Used when the reader taps
 // "View without camera", when AR cannot start, and with ?preview while designing
 // the map. It never loads MindAR. The map has the AR view's size over the sheet
 // (config.mapScale); a pinch here moves the camera instead of resizing the map.
@@ -11,12 +11,15 @@ import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
 import { addDebugHelpers, addLights } from '../stage/space';
 import { TapDetector } from '../stage/tap';
+import { PhoneLook } from './phone-look';
 
 export interface PreviewEvents {
   /** A tap on the view: the id of the node it hit, or null. */
   onTap(id: string | null): void;
   /** The reader started turning the view (the first time only). */
   onFirstDrag(): void;
+  /** The phone has started sending how it is turned, so moving it now turns the view (the first time only). */
+  onPhoneLook(): void;
 }
 
 /** The map's size over the sheet, as in the AR view; the framing below is in map units and scales with it. */
@@ -84,7 +87,13 @@ export class PreviewViewer {
   /** The renderer the map is drawn with. */
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  /** The viewpoint that dragging and pinching move (OrbitControls)... */
+  private readonly base = new THREE.PerspectiveCamera(40, 1, 0.05 * SCALE, 40 * SCALE);
+  /** ...and the one drawn: the base, moved further round the copy as the phone turns (look). */
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05 * SCALE, 40 * SCALE);
+  private readonly look: PhoneLook;
+  private readonly spherical = new THREE.Spherical();
+  private readonly offset = new THREE.Vector3();
   /** Sizes the map over the virtual sheet (config.mapScale), about the sheet's centre. */
   private readonly sizer = new THREE.Group();
   private readonly controls: OrbitControls;
@@ -143,7 +152,7 @@ export class PreviewViewer {
     if (debug) addDebugHelpers(this.scene, this.sizer);
 
     // Start from the reader's side of the sheet (its bottom edge), looking down at about 35 degrees.
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls = new OrbitControls(this.base, this.renderer.domElement);
     this.controls.target.copy(this.lookAt);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -156,6 +165,7 @@ export class PreviewViewer {
     this.controls.autoRotateSpeed = 0; // the map turns itself; turning the view too cancelled that out
     this.controls.addEventListener('start', this.handleDragStart);
     this.controls.addEventListener('end', this.handleDragEnd);
+    this.look = new PhoneLook(() => this.events.onPhoneLook());
 
     this.tap = new TapDetector(this.renderer.domElement, this.handleTap);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
@@ -192,6 +202,7 @@ export class PreviewViewer {
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerleave', this.handlePointerLeave);
     this.controls.dispose();
+    this.look.dispose();
     this.map?.dispose();
     this.map = null;
     this.scene.traverse((child) => {
@@ -214,8 +225,10 @@ export class PreviewViewer {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
     this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    for (const camera of [this.base, this.camera]) {
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
 
     const vertical = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
@@ -224,9 +237,25 @@ export class PreviewViewer {
     this.controls.maxDistance = distance * FARTHEST;
     if (initial) {
       const polar = THREE.MathUtils.degToRad(55);
-      this.camera.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(this.lookAt);
+      this.base.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(this.lookAt);
       this.controls.update();
+      this.placeCamera(0);
     }
+  }
+
+  /**
+   * The drawn viewpoint: the one dragging and pinching left, moved further round the copy by as much as
+   * the phone has turned since the view opened (none on a computer), never under the paper.
+   */
+  private placeCamera(dt: number): void {
+    const target = this.controls.target;
+    this.spherical.setFromVector3(this.offset.copy(this.base.position).sub(target));
+    const { minPolarAngle, maxPolarAngle } = this.controls; // from straight above: the top and bottom limits
+    this.look.step(dt, minPolarAngle - this.spherical.phi, maxPolarAngle - this.spherical.phi);
+    this.spherical.theta += this.look.yaw;
+    this.spherical.phi = THREE.MathUtils.clamp(this.spherical.phi + this.look.pitch, minPolarAngle, maxPolarAngle);
+    this.camera.position.setFromSpherical(this.spherical).add(target);
+    this.camera.lookAt(target);
   }
 
   private readonly handleDragStart = (): void => {
@@ -278,6 +307,7 @@ export class PreviewViewer {
     this.lastFrame = seconds;
     this.time += dt;
     this.controls.update(dt);
+    this.placeCamera(dt);
     if (this.pointerMoved && this.map) {
       this.pointerMoved = false; // at most one hover test per frame
       this.raycaster.setFromCamera(this.pointer, this.camera);

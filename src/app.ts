@@ -50,6 +50,9 @@ export class App {
   private readonly stage = byId<HTMLDivElement>('stage');
   private readonly status = byId<HTMLParagraphElement>('status');
   private readonly landingNote = byId<HTMLParagraphElement>('landing-note');
+  private readonly dragHint = byId<HTMLParagraphElement>('drag-hint');
+  /** The gestures hint as the page starts; the no-camera view changes it while the phone turns the view. */
+  private dragHintText = '';
   private content: MapContent = placeholderContent;
   /** Card text by id; empty until there is approved text (or, on the dev server, private drafts). */
   private cardText: Partial<Record<string, string>> = {};
@@ -81,12 +84,20 @@ export class App {
       prefersReducedMotion(),
     );
     byId('start-ar').addEventListener('click', () => void this.openAr());
-    byId('open-preview').addEventListener('click', () => void this.openPreview());
+    // The no-camera view turns as the phone moves; iPhones ask for that only from inside a tap.
+    byId('open-preview').addEventListener('click', () => {
+      void askMotion();
+      void this.openPreview();
+    });
     byId('use-camera').addEventListener('click', () => void this.openAr());
-    byId('scan-preview').addEventListener('click', () => void this.openPreview());
+    byId('scan-preview').addEventListener('click', () => {
+      void askMotion();
+      void this.openPreview();
+    });
     byId('close-view').addEventListener('click', () => this.requestLanding());
     // The no-camera view zooms with a pinch on a touch screen, and with the wheel or a trackpad pinch on a computer.
-    if (!window.matchMedia('(pointer: coarse)').matches) byId('drag-hint').textContent = 'Click to read · drag to turn · scroll to zoom';
+    if (!window.matchMedia('(pointer: coarse)').matches) this.dragHint.textContent = 'Click to read · drag to turn · scroll to zoom';
+    this.dragHintText = this.dragHint.textContent ?? '';
     // Remember where taps start, so a card can grow out of the tapped point.
     this.stage.addEventListener('pointerdown', (event) => (this.pointer = { x: event.clientX, y: event.clientY }), {
       capture: true,
@@ -231,6 +242,9 @@ export class App {
           onFirstDrag: () => {
             document.body.dataset.dragged = 'yes';
           },
+          onPhoneLook: () => {
+            if (generation === this.generation) this.dragHint.textContent = 'Move your phone to look around · tap to read';
+          },
         },
         prefersReducedMotion(),
       );
@@ -297,6 +311,7 @@ export class App {
     delete document.body.dataset.tracking;
     delete document.body.dataset.scanHelp;
     delete document.body.dataset.dragged;
+    this.dragHint.textContent = this.dragHintText;
   }
 
   private setView(view: View): void {
