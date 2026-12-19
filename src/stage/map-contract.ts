@@ -127,6 +127,17 @@ export interface MapModule {
    */
   readonly holding?: boolean;
   /**
+   * Optional. The room view only (no printed CV; the reader places the copy): true when this ray hits the
+   * copy itself, so a long press there picks it up to move it. Maps without it are picked up wherever
+   * pick() finds something.
+   */
+  grab?(raycaster: Raycaster): boolean;
+  /**
+   * Optional. The room view only: the copy was moved by hand, so turn it to face the reader again from
+   * where it is now.
+   */
+  reaim?(): void;
+  /**
    * Optional. Where the no-camera view looks, in map units: the point it turns round and the radius
    * of a sphere round that point that should fit on screen. Without it, the view frames the mind maps.
    */

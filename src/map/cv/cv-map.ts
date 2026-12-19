@@ -418,6 +418,19 @@ class CvMap implements MapModule {
     this.pitch.set(THREE.MathUtils.clamp(this.pitch.value + dy * TURN.perView, -TURN.pitch, TURN.pitch));
   }
 
+  /** The room view: does this ray hit the copy (its page or a section), so a long press can pick it up? */
+  grab(raycaster: THREE.Raycaster): boolean {
+    if (this.focusId || this.fade < 0.3) return false;
+    // Rays find the page and the hit areas even when they are not drawn (the wall look hides the page).
+    return raycaster.intersectObject(this.sheet, false).length > 0 || raycaster.intersectObjects(this.hits, false).length > 0;
+  }
+
+  /** The room view: the copy was moved, so it turns to face the reader again, as after being found again. */
+  reaim(): void {
+    if (this.mode === 'preview') return;
+    this.settleUntil = Math.max(this.settleUntil, this.time + SETTLE_AGAIN);
+  }
+
   update(frame: MapFrame): void {
     const { dt, camera } = frame;
     const scale = frame.scale;
