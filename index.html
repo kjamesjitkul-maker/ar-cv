@@ -41,8 +41,10 @@
             <span>Start AR</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
           </button>
+          <button id="open-room" class="button quiet" type="button" hidden>No CV? Place it in your room</button>
           <button id="open-preview" class="button quiet" type="button">View without camera</button>
         </div>
+        <button id="open-3d" class="text-button landing-3d" type="button" hidden>View in 3D without the camera</button>
         <p id="landing-note" class="note" role="status" hidden></p>
         <p class="credit">
           AR by the 8th Wall engine, © 2026 Niantic Spatial, Inc., used under its
@@ -73,6 +75,13 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" /><circle cx="12" cy="12.5" r="3.2" /></svg>
           <span>Use camera</span>
         </button>
+      </div>
+
+      <div class="room-bar">
+        <p id="room-hint" class="glass pill" role="status">Move your phone slowly to scan the room</p>
+        <button id="place-here" class="button primary compact" type="button">Place here</button>
+        <button id="move-it" class="glass button quiet compact" type="button">Move</button>
+        <button id="room-3d" class="text-button" type="button">Not working? View in 3D instead</button>
       </div>
 
       <p id="debug-panel" class="debug-panel" hidden></p>

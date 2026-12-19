@@ -1,0 +1,16 @@
+// Whether to offer the room view ("No CV? Place it in your room") on the landing card. It needs the 8th Wall
+// engine's room tracking, which runs only on phones and tablets with motion sensors, on a secure page. The
+// engine has the last word when the view starts (session-xr.ts); this only decides which buttons to show,
+// so it mirrors the engine's own rule: iOS or Android, with device orientation, iPads that call themselves
+// Macs included. Small on purpose: app.ts imports it up front.
+
+import { config } from '../config';
+
+export function roomLikely(): boolean {
+  if (config.engine !== 'xr8' || !config.worldTracking) return false;
+  // npm run dev only: ?fakeroom simulates the engine and a room on a computer (src/dev/fake-xr.ts).
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('fakeroom')) return true;
+  if (!window.isSecureContext || !('DeviceOrientationEvent' in window)) return false;
+  const agent = navigator.userAgent;
+  return /Android|iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 2);
+}

@@ -14,6 +14,12 @@
 //
 // Without room tracking (a computer, motion access refused, or ?world=0) the engine still tracks the CV,
 // and the copy follows it smoothly and fades out when it is lost, as in the MindAR view.
+//
+// The room view (mode 'room', 19 Dec 2026) is for a reader without the printed CV: the engine tracks only
+// the room, a faint page follows where the phone points, on a wall or floating (room-place.ts), and the
+// copy peels off it once placed, then stays in the room like the CV view's copy. A long press on the copy
+// picks it up to move it (hold-drag.ts). Everything in that mode is behind `this.room`; the CV view makes
+// exactly the same calls as before.
 
 import * as THREE from 'three';
 import targetJson from '../assets/xr/cv.json';
@@ -22,11 +28,14 @@ import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
 import { DragTurn } from '../stage/drag';
 import { PinchZoom } from '../stage/pinch';
+import { GhostPage } from '../stage/ghost-page';
+import { HoldDrag } from '../stage/hold-drag';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 import type { Xr8, Xr8CameraStatus, Xr8ImageDetail, Xr8Module, Xr8TrackingStatus } from '../types/xr8';
 import { CameraSteady } from './camera-steady';
-import { ArStartError, type ArEvents, type ArView } from './types';
+import { RoomPlacer, type HitPoint } from './room-place';
+import { ArStartError, type ArEvents, type ArView, type PlaceUi } from './types';
 import { WorldHold } from './world-hold';
 
 let engineRequest: Promise<Xr8> | null = null;
@@ -94,7 +103,14 @@ const PAGE_CENTRE_OFFSET = (() => {
 export interface XrOptions {
   /** The reader allowed the motion sensors (askMotion), so room tracking can run on a phone. */
   motion: boolean;
+  /** 'cv' (the default): the copy comes out of the printed CV. 'room': no CV, the reader places it in the room. */
+  mode?: 'cv' | 'room';
 }
+
+/** The room view tells the app how near it is to placing itself at most this often (s)... */
+const PROGRESS_EVERY = 0.1;
+/** ...and only when it has changed by this much. */
+const PROGRESS_STEP = 0.02;
 
 export class XrSession implements ArView {
   private readonly container: HTMLElement;
@@ -123,6 +139,26 @@ export class XrSession implements ArView {
   private dragTurn: DragTurn | null = null;
   private map: MapModule | null = null;
 
+  // The room view (mode 'room').
+  private readonly room: boolean;
+  private readonly placer = new RoomPlacer(config.room);
+  /** The faint page on the anchor, or null in the CV view. */
+  private readonly ghost: GhostPage | null = null;
+  private holdDrag: HoldDrag | null = null;
+  /** Where the finger holding the copy is (normalised device coordinates), or null when nothing is held. */
+  private finger: THREE.Vector2 | null = null;
+  /** The anchor's place on the screen minus the finger's, as the copy was picked up. */
+  private readonly grabOffset = new THREE.Vector2();
+  private readonly dragPoint = new THREE.Vector2();
+  /** The copy grows a little while it is held (config.room.grabPop); 1 otherwise and in the CV view. */
+  private pop = 1;
+  private lastUi: PlaceUi | null = null;
+  private lastProgress = 0;
+  private lastProgressAt = -Infinity;
+  /** ?debug: the hit tests' time per frame that had any, smoothed (ms). */
+  private hitMs = 0;
+  private hitThisFrame = 0;
+
   /** Room tracking is on. */
   private world = false;
   private running = false;
@@ -147,12 +183,18 @@ export class XrSession implements ArView {
   private readonly seenPosition = new THREE.Vector3();
   private readonly seenQuaternion = new THREE.Quaternion();
   private readonly up = new THREE.Vector3();
+  private readonly projected = new THREE.Vector3();
 
   constructor(container: HTMLElement, events: ArEvents, options: XrOptions) {
     this.container = container;
     this.events = events;
     this.options = options;
+    this.room = options.mode === 'room';
     this.hold = new WorldHold(config.anchor, true);
+    if (this.room) {
+      this.ghost = new GhostPage(config.room.ghostRate);
+      this.display.add(this.ghost.group);
+    }
     this.display.visible = false;
     this.sizer.scale.setScalar(this.zoomShown);
     this.space.add(this.sizer);
@@ -174,7 +216,7 @@ export class XrSession implements ArView {
   }
 
   get tracking(): boolean {
-    return this.seen;
+    return this.room ? this.world && this.roomStatus.startsWith('NORMAL') : this.seen;
   }
 
   get showing(): boolean {
@@ -183,7 +225,19 @@ export class XrSession implements ArView {
 
   get steadyState(): string {
     const room = this.world ? `room ${this.roomStatus || '?'}` : 'no room';
+    if (this.room) {
+      const p = this.placer;
+      const eye = this.camera ? this.camera.position.y.toFixed(2) : '?';
+      return `${p.state} ${p.surface}, ${room}, eye y ${eye}, d ${p.distance.toFixed(2)}, hit ${this.hitMs.toFixed(1)} ms`;
+    }
     return `${this.hold.state}, ${room}`;
+  }
+
+  /** The room view's state for the app; undefined in the CV view. */
+  get placeState(): PlaceUi | undefined {
+    if (!this.room) return undefined;
+    const state = this.placer.state;
+    return state === 'placed' && !this.shown ? 'lost' : state;
   }
 
   get mapScale(): number {
@@ -223,12 +277,19 @@ export class XrSession implements ArView {
 
     const mobile = xr.XrDevice.isDeviceBrowserCompatible({ allowedDevices: xr.XrConfig.device().MOBILE });
     this.world = config.worldTracking && mobile && this.options.motion;
-    this.hold = new WorldHold(config.anchor, !this.world);
-    xr.XrController.configure({
-      imageTargetData: [imageTarget()],
-      disableWorldTracking: !this.world,
-      scale: 'responsive',
-    });
+    if (this.room && !this.world) throw new ArStartError('no-room', 'Room tracking cannot run on this device.');
+    this.hold = this.room ? this.placer.hold : new WorldHold(config.anchor, !this.world);
+    if (this.room) {
+      // No image targets: the engine keeps the last list between runs, so an empty one unloads the CV.
+      // World points keep the tracked points for the hit tests (the engine turns them off again as it stops).
+      xr.XrController.configure({ imageTargetData: [], disableWorldTracking: false, scale: 'responsive', enableWorldPoints: true });
+    } else {
+      xr.XrController.configure({
+        imageTargetData: [imageTarget()],
+        disableWorldTracking: !this.world,
+        scale: 'responsive',
+      });
+    }
 
     const canvas = document.createElement('canvas');
     canvas.className = 'stage-canvas xr-canvas';
@@ -272,6 +333,29 @@ export class XrSession implements ArView {
     this.tap = new TapDetector(this.container, this.handleTap);
     this.pinch = new PinchZoom(this.container, this.handleZoom);
     this.dragTurn = new DragTurn(this.container, this.handleDrag);
+    if (this.room) {
+      this.holdDrag = new HoldDrag(
+        this.container,
+        { onHold: this.handleHold, onMove: this.handleHoldMove, onDrop: this.handleDrop },
+        config.tap,
+      );
+    }
+  }
+
+  /** The room view: places the copy where the faint page is ("Place here"). */
+  place(): void {
+    if (this.stopped || !this.room || !this.placer.place()) return;
+    this.show(true);
+    this.emitPlace();
+  }
+
+  /** The room view: the copy folds away and the faint page follows the phone again ("Move"). */
+  move(): void {
+    if (this.stopped || !this.room || this.placer.state !== 'placed') return;
+    this.map?.focus(null); // a section brought close goes back first
+    this.placer.move();
+    this.hide();
+    this.emitPlace();
   }
 
   stop(): void {
@@ -287,6 +371,10 @@ export class XrSession implements ArView {
     this.pinch = null;
     this.dragTurn?.dispose();
     this.dragTurn = null;
+    this.holdDrag?.dispose();
+    this.holdDrag = null;
+    this.finger = null;
+    this.ghost?.dispose();
     if (this.xr && this.running) {
       try {
         this.xr.stop();
@@ -329,12 +417,14 @@ export class XrSession implements ArView {
         console.error('[AR] engine', error);
         this.failStart?.(new ArStartError('engine', `The AR engine stopped: ${String((error as Error)?.message ?? error)}`));
       },
-      listeners: [
-        { event: 'reality.imagefound', process: ({ detail }) => this.handleImage(detail as Xr8ImageDetail, true) },
-        { event: 'reality.imageupdated', process: ({ detail }) => this.handleImage(detail as Xr8ImageDetail, false) },
-        { event: 'reality.imagelost', process: () => this.handleImageLost() },
-        { event: 'reality.trackingstatus', process: ({ detail }) => this.handleRoomStatus(detail as Xr8TrackingStatus) },
-      ],
+      listeners: this.room
+        ? [{ event: 'reality.trackingstatus', process: ({ detail }) => this.handleRoomStatus(detail as Xr8TrackingStatus) }]
+        : [
+            { event: 'reality.imagefound', process: ({ detail }) => this.handleImage(detail as Xr8ImageDetail, true) },
+            { event: 'reality.imageupdated', process: ({ detail }) => this.handleImage(detail as Xr8ImageDetail, false) },
+            { event: 'reality.imagelost', process: () => this.handleImageLost() },
+            { event: 'reality.trackingstatus', process: ({ detail }) => this.handleRoomStatus(detail as Xr8TrackingStatus) },
+          ],
     };
   }
 
@@ -344,6 +434,14 @@ export class XrSession implements ArView {
     this.camera = camera;
     this.renderer_ = renderer;
     scene.add(this.display);
+    if (this.room) {
+      // The room's units: with scale 'responsive' the engine makes the camera's starting height this many
+      // units, so with the phone about 1.4 m above the floor (a reader standing) a unit is about a metre.
+      // The engine's three.js part sends the camera's place again as it attaches; it is this one by then.
+      camera.position.set(0, config.room.eyeHeight, 0);
+      camera.updateMatrixWorld();
+      this.xr.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
+    }
     this.settleStart?.();
   }
 
@@ -405,19 +503,21 @@ export class XrSession implements ArView {
 
   private handleRoomStatus(detail: Xr8TrackingStatus): void {
     this.roomStatus = detail.reason ? `${detail.status} ${detail.reason}` : detail.status;
+    if (this.room) this.placer.setTracked(detail.status === 'NORMAL');
     if (detail.status === 'NORMAL') {
       this.poorSince = -1;
-      if (!this.shown && this.hold.ready && this.world) this.show();
+      if (!this.shown && this.hold.ready && this.world && (!this.room || this.placer.state === 'placed')) this.show();
     } else if (this.poorSince < 0) {
       this.poorSince = this.time;
     }
   }
 
-  private show(): void {
+  /** first: play the full peel (the room view replays it at each placing); by default only the first time. */
+  private show(first = !this.everShown): void {
     this.shown = true;
     this.display.visible = true;
     if (this.map) {
-      this.map.show(!this.everShown);
+      this.map.show(first);
       this.everShown = true;
     }
     this.events.onFound();
@@ -431,6 +531,10 @@ export class XrSession implements ArView {
   }
 
   private readonly handleTap = (ndc: THREE.Vector2): void => {
+    if (this.room && this.placer.state === 'aim') {
+      this.place(); // a tap while aiming places the copy, like "Place here"
+      return;
+    }
     if (!this.map || !this.camera || (!this.shown && !this.map.holding)) {
       this.events.onTap(null);
       return;
@@ -447,6 +551,7 @@ export class XrSession implements ArView {
   };
 
   private readonly handleDrag = (dx: number, dy: number, done: boolean): void => {
+    if (this.finger) return; // the copy is being moved, not turned
     if (!this.map?.drag) return;
     if (!this.shown && !done) return;
     this.map.drag(dx, dy, done);
@@ -459,6 +564,7 @@ export class XrSession implements ArView {
     const dt = this.lastFrame === null ? 0 : Math.min(0.1, Math.max(0, seconds - this.lastFrame));
     this.lastFrame = seconds;
     this.time += dt;
+    if (this.room) this.roomFrame(dt); // from the camera as the engine reports it, before it is smoothed
 
     // With room tracking, the copy stays while the CV is out of view, unless the room itself has been
     // tracked poorly for a while (then the copy could drift, so it fades out until things recover).
@@ -466,8 +572,9 @@ export class XrSession implements ArView {
       this.hide();
     }
 
-    if (this.debugGroup) this.debugGroup.visible = this.seen;
-    if (this.sizedDebug) this.sizedDebug.visible = this.seen;
+    const helpers = this.room ? this.hold.ready : this.seen;
+    if (this.debugGroup) this.debugGroup.visible = helpers;
+    if (this.sizedDebug) this.sizedDebug.visible = helpers;
     this.updateZoom(dt);
     this.hold.step(dt);
     if (this.hold.ready) {
@@ -475,6 +582,7 @@ export class XrSession implements ArView {
       this.display.quaternion.copy(this.hold.quaternion);
       this.display.scale.setScalar(this.hold.width);
     }
+    if (this.room) this.display.visible = this.hold.ready;
     this.steadyCamera(dt);
     this.map?.update({ dt, time: this.time, camera: this.camera, scale: this.zoomShown });
   }
@@ -486,8 +594,10 @@ export class XrSession implements ArView {
    */
   private steadyCamera(dt: number): void {
     if (!this.cameraSteady || !this.camera) return;
-    if (!this.world || !this.hold.ready) {
-      this.cameraSteady.reset(); // nothing shown yet, or the copy follows the CV: draw as the engine says
+    if (!this.world || !this.hold.ready || (this.room && this.placer.state !== 'placed')) {
+      // Nothing shown yet, the copy follows the CV, or the room view's page follows the phone: draw as the
+      // engine says, so the page sits where it was worked out from.
+      this.cameraSteady.reset();
       return;
     }
     this.cameraSteady.update(this.camera.position, this.camera.quaternion, this.hold.width, dt);
@@ -497,10 +607,111 @@ export class XrSession implements ArView {
   }
 
   private updateZoom(dt: number): void {
-    if (this.zoomShown === this.zoomTarget) return;
     const k = 1 - Math.exp(-config.zoom.followRate * dt);
-    this.zoomShown += (this.zoomTarget - this.zoomShown) * k;
-    if (Math.abs(this.zoomTarget - this.zoomShown) < this.zoomTarget * 1e-4) this.zoomShown = this.zoomTarget;
-    this.sizer.scale.setScalar(this.zoomShown);
+    if (this.zoomShown !== this.zoomTarget) {
+      this.zoomShown += (this.zoomTarget - this.zoomShown) * k;
+      if (Math.abs(this.zoomTarget - this.zoomShown) < this.zoomTarget * 1e-4) this.zoomShown = this.zoomTarget;
+    }
+    if (this.room) {
+      const pop = this.finger ? config.room.grabPop : 1;
+      this.pop += (pop - this.pop) * k;
+      if (Math.abs(pop - this.pop) < 1e-4) this.pop = pop;
+    }
+    this.sizer.scale.setScalar(this.zoomShown * this.pop);
+  }
+
+  // --- the room view ---
+
+  /** One frame of the room view: aim or drag the page, show the copy once placed, fade the faint page. */
+  private roomFrame(dt: number): void {
+    const camera = this.camera;
+    if (!camera) return;
+    camera.updateMatrixWorld();
+    const placer = this.placer;
+    const hit = this.xr ? this.hitAt : null;
+    this.hitThisFrame = 0;
+    if (placer.state === 'drag') {
+      if (this.finger) {
+        this.dragPoint.addVectors(this.finger, this.grabOffset);
+        this.raycaster.setFromCamera(this.dragPoint, camera);
+        placer.dragTo(this.time, this.raycaster.ray, (this.dragPoint.x + 1) / 2, (1 - this.dragPoint.y) / 2, hit);
+      }
+    } else if (placer.update(this.time, dt, camera.position, camera.quaternion, hit) === 'placed') {
+      this.show(true);
+    }
+    if (this.hitThisFrame > 0) this.hitMs += (this.hitThisFrame - this.hitMs) * 0.2;
+
+    // Placed, hidden while the room was tracked poorly, and tracked well again (also after a drag).
+    if (placer.state === 'placed' && !this.shown && this.poorSince < 0 && this.roomStatus.startsWith('NORMAL')) this.show();
+
+    const s = config.room;
+    let ghost = 0;
+    if (placer.state === 'aim' || placer.state === 'drag') ghost = 1;
+    else if (placer.state === 'placed' && this.shown) ghost = this.time - placer.since < s.ghostDelay ? 1 : s.ghostPlaced;
+    this.ghost?.update(ghost, dt);
+    this.emitPlace();
+  }
+
+  /** The engine's hit test for tracked points, timed for ?debug. */
+  private readonly hitAt = (x: number, y: number): readonly HitPoint[] => {
+    if (!this.xr) return [];
+    const start = performance.now();
+    const hits = this.xr.XrController.hitTest(x, y, ['FEATURE_POINT']);
+    this.hitThisFrame += performance.now() - start;
+    return hits;
+  };
+
+  /** Tells the app the room view's state when it changes, and the placing progress at most 10 times a second. */
+  private emitPlace(): void {
+    const state = this.placeState ?? 'wait';
+    if (state !== this.lastUi) {
+      this.lastUi = state;
+      this.events.onPlace(state);
+    }
+    const progress = this.placer.progress;
+    const due = this.time - this.lastProgressAt >= PROGRESS_EVERY && Math.abs(progress - this.lastProgress) >= PROGRESS_STEP;
+    const edge = progress !== this.lastProgress && (progress === 0 || progress === 1);
+    if (due || edge) {
+      this.lastProgress = progress;
+      this.lastProgressAt = this.time;
+      this.events.onPlaceProgress(progress);
+    }
+  }
+
+  /** A long press: picks the copy up if the press is on it, it is placed and showing, and no section is up close. */
+  private readonly handleHold = (x: number, y: number): boolean => {
+    const camera = this.camera;
+    if (!this.map || !camera || this.placer.state !== 'placed' || !this.shown || this.map.holding) return false;
+    const ndc = this.toNdc(x, y, new THREE.Vector2());
+    this.raycaster.setFromCamera(ndc, camera);
+    const onCopy = this.map.grab ? this.map.grab(this.raycaster) : this.map.pick(this.raycaster) !== null;
+    if (!onCopy || !this.placer.grab(camera.position)) return false;
+    // The page keeps its place under the finger as it moves.
+    camera.updateMatrixWorld();
+    this.projected.copy(this.hold.position).project(camera);
+    this.grabOffset.set(this.projected.x - ndc.x, this.projected.y - ndc.y);
+    this.finger = ndc;
+    navigator.vibrate?.(12); // Android: a short buzz (iPhones have no vibration for web pages)
+    this.emitPlace();
+    return true;
+  };
+
+  private readonly handleHoldMove = (x: number, y: number): void => {
+    if (this.finger) this.toNdc(x, y, this.finger);
+  };
+
+  /** The finger lifted: the copy stays where it is and turns to face the reader again. */
+  private readonly handleDrop = (): void => {
+    this.finger = null;
+    if (this.placer.state !== 'drag') return;
+    this.placer.drop();
+    this.map?.reaim?.();
+    this.emitPlace();
+  };
+
+  /** Client pixels to normalised device coordinates over the view. */
+  private toNdc(x: number, y: number, out: THREE.Vector2): THREE.Vector2 {
+    const rect = this.container.getBoundingClientRect();
+    return out.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   }
 }

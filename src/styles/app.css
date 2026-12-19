@@ -137,9 +137,11 @@ button {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none; /* the room view's long press must not open iOS's menu */
 }
 
-body[data-mode="ar"] .stage {
+body[data-mode="ar"] .stage,
+body[data-mode="room"] .stage {
   background: #000;
 }
 
@@ -335,6 +337,11 @@ body:not([data-mode="landing"]) .landing {
   gap: 8px;
 }
 
+/* Phones that can track the room: the 3D view as a quiet link under the two buttons. */
+.landing-3d {
+  margin: 6px 0 0 -12px;
+}
+
 .note {
   margin: 14px 0 0;
   font-size: 13px;
@@ -483,6 +490,12 @@ body:not([data-mode="landing"]) .landing {
 
 .button.quiet {
   color: var(--ink);
+}
+
+/* A glass button over the camera picture (the room view's "Move"): .button alone is see-through. */
+.button.glass {
+  background: var(--glass-bg);
+  border-color: var(--glass-edge);
 }
 
 .button:disabled {
@@ -808,6 +821,79 @@ body[data-dragged="yes"] #drag-hint {
 
 .preview-bar .button {
   min-width: 180px;
+}
+
+/* The room view (no printed CV): its hint, "Place here" while aiming, "Move" once placed, and the link to
+   the 3D view if the room is still not tracked after 12 s. Touches pass through the bar and the hint to
+   the copy; only the buttons take them. */
+.room-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--safe-bottom);
+  display: none;
+  justify-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+body[data-mode="room"] .room-bar {
+  display: grid;
+}
+
+.room-bar > * {
+  pointer-events: auto;
+}
+
+#room-hint {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: opacity 400ms var(--ease);
+}
+
+body[data-place="placed"][data-room-hint="off"] #room-hint {
+  opacity: 0;
+}
+
+.room-bar .button {
+  min-width: 180px;
+}
+
+#place-here,
+#move-it,
+#room-3d {
+  display: none;
+}
+
+body[data-place="aim"] #place-here,
+body[data-place="placed"] #move-it {
+  display: inline-flex;
+}
+
+body[data-place="wait"][data-room-help="yes"] #room-3d {
+  display: inline-block;
+}
+
+/* A thin accent bar along the bottom of "Place here" fills while the phone is held still. */
+#place-here {
+  position: relative;
+  overflow: hidden;
+}
+
+#place-here::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  transform: scaleX(var(--progress, 0));
+  transform-origin: left;
+  transition: transform 120ms linear;
 }
 
 .debug-panel {

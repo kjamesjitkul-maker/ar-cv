@@ -44,6 +44,14 @@ export interface Xr8CameraStatus {
   stream?: MediaStream;
 }
 
+/** XrController.hitTest: a tracked point (or surface) under a point on the screen, in the scene's space. */
+export interface Xr8HitResult {
+  type: 'FEATURE_POINT' | 'ESTIMATED_SURFACE' | 'DETECTED_SURFACE' | 'UNSPECIFIED';
+  position: Xr8Vector;
+  rotation: Xr8Quaternion;
+  distance: number;
+}
+
 export interface Xr8Listener {
   event: string;
   process(event: { name: string; detail: unknown }): void;
@@ -84,7 +92,16 @@ export interface Xr8 {
       imageTargetData?: Xr8ImageTarget[];
       disableWorldTracking?: boolean;
       scale?: 'responsive' | 'absolute';
+      /** Keep the tracked points, so hitTest can find FEATURE_POINT hits (reset when the engine stops). */
+      enableWorldPoints?: boolean;
     }): void;
+    /**
+     * What lies under (x, y), each 0 to 1 from the top left of the camera view. Synchronous; [] before the
+     * engine is ready. This build never detects planes, so only FEATURE_POINT hits are useful.
+     */
+    hitTest(x: number, y: number, includedTypes?: string[]): Xr8HitResult[];
+    /** Where the camera starts: with scale 'responsive', origin.y becomes the scene's unit of height. */
+    updateCameraProjectionMatrix(options: { origin?: Xr8Vector; facing?: Xr8Quaternion; updateRecenterPoint?: boolean }): void;
   };
   GlTextureRenderer: { pipelineModule(): Xr8Module };
   Threejs: {

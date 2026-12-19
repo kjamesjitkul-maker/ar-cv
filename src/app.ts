@@ -1,11 +1,14 @@
 // The app: the landing card, then the AR view or the no-camera view, and the cards.
 //
-// Views: landing → starting (camera permission, engine warm-up) → ar, or preview.
+// Views: landing → starting (camera permission, engine warm-up) → ar, room or preview.
+// ar: the copy comes out of the printed CV. room: no CV, the reader places the copy in the room
+// (phones that can track the room only; src/ar/room-place.ts). preview: the 3D view without the camera.
 // Each view gets one browser history entry, and an open card one more, so the
 // phone's back button closes the card first, then the view, without leaving the site.
 
 import { askMotion } from './ar/motion';
-import type { ArEvents, ArProblem, ArView } from './ar/types';
+import { roomLikely } from './ar/room-support';
+import type { ArEvents, ArProblem, ArView, PlaceUi } from './ar/types';
 import { config, debug } from './config';
 import { loadLocalContent } from './content/local';
 import { categoryNames, placeholderContent } from './content/placeholder';
@@ -14,21 +17,43 @@ import { CENTRE_ID, type MapContent, type MapModule } from './stage/map-contract
 import { CardLayer, type CardItem } from './ui/card';
 import { Toast } from './ui/toast';
 
-type View = 'landing' | 'starting' | 'ar' | 'preview';
+type View = 'landing' | 'starting' | 'ar' | 'room' | 'preview';
 
 interface NavState {
-  view: 'ar' | 'preview';
+  view: 'ar' | 'room' | 'preview';
   card?: string;
 }
 
 const SCAN_HELP_AFTER_MS = 15_000; // offer the no-camera view if the sheet is not found by then
 const ZOOM_HINT_MS = 5000; // the gestures hint shows this long after the sheet is first found, or until the first gesture
+const ROOM_HELP_AFTER_MS = 12_000; // the room view offers the 3D view if the room is not tracked by then
+const ROOM_HINT_MS = 6000; // the room view's gestures hint shows this long after the copy is first placed, or until the first gesture
 
 const fallbackMessages: Record<ArProblem, string> = {
   denied: 'Camera access is off, so here it is without the camera. To use AR, allow the camera for this site, then tap Use camera.',
   'no-camera': 'No camera could be opened, so here it is without one.',
   unsupported: 'This browser cannot use the camera here, so here it is without the camera.',
   engine: 'AR could not start on this device, so here it is without the camera.',
+  'no-room': 'This device cannot track the room, so here it is without the camera.',
+};
+
+/** Why the room view could not open, as the reader lands in the 3D view instead. */
+const roomMessages: Record<ArProblem | 'motion', string> = {
+  motion: 'Placing it in your room needs motion access, so here it is in 3D instead.',
+  'no-room': 'This device cannot track the room, so here it is in 3D instead.',
+  denied: 'Camera access is off, so here it is in 3D instead. To place it in your room, allow the camera for this site and try again.',
+  'no-camera': 'No camera could be opened, so here it is in 3D instead.',
+  unsupported: 'This browser cannot use the camera here, so here it is in 3D instead.',
+  engine: 'AR could not start on this device, so here it is in 3D instead.',
+};
+
+/** The room view's hint, for each of its states. */
+const ROOM_HINTS: Record<PlaceUi, string> = {
+  wait: 'Move your phone slowly to scan the room',
+  aim: 'Aim at a wall or open space, then hold still',
+  placed: 'Tap to read · hold to move · pinch to resize',
+  drag: 'Drag to move it, let go to drop it',
+  lost: 'Move your phone slowly to find the room again',
 };
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -51,6 +76,10 @@ export class App {
   private readonly status = byId<HTMLParagraphElement>('status');
   private readonly landingNote = byId<HTMLParagraphElement>('landing-note');
   private readonly dragHint = byId<HTMLParagraphElement>('drag-hint');
+  private readonly roomHint = byId<HTMLParagraphElement>('room-hint');
+  private readonly placeHere = byId<HTMLButtonElement>('place-here');
+  /** This device can probably track the room, so the landing offers the room view (room-support.ts). */
+  private readonly room = roomLikely();
   /** The gestures hint as the page starts; the no-camera view changes it while the phone turns the view. */
   private dragHintText = '';
   private content: MapContent = placeholderContent;
@@ -72,6 +101,11 @@ export class App {
   private zoomHintTimer = 0;
   /** The pinch hint has been shown in this AR view. */
   private zoomHinted = false;
+  private roomHelpTimer = 0;
+  private roomHintTimer = 0;
+  /** In this room view: the 12 s help timer has started, and the gestures hint has been shown. */
+  private roomHelpStarted = false;
+  private roomHinted = false;
 
   constructor() {
     this.contentReady = loadLocalContent().then((local) => {
@@ -85,15 +119,28 @@ export class App {
     );
     byId('start-ar').addEventListener('click', () => void this.openAr());
     // The no-camera view turns as the phone moves; iPhones ask for that only from inside a tap.
-    byId('open-preview').addEventListener('click', () => {
+    const openPreview = (): void => {
       void askMotion();
       void this.openPreview();
-    });
+    };
+    // The room view needs the motion sensors too, asked for inside the tap before anything waits.
+    const openRoom = (): void => void this.openRoom(askMotion());
+    if (this.room) {
+      // A phone that can track the room: "Start AR" for the printed CV, the room view for everyone else,
+      // and the 3D view as a quiet link. Computers keep "Start AR" and "View without camera".
+      byId('open-room').hidden = false;
+      byId('open-3d').hidden = false;
+      byId('open-preview').hidden = true;
+      byId('scan-preview').textContent = "Can't find it? Place it in your room";
+    }
+    byId('open-preview').addEventListener('click', openPreview);
+    byId('open-room').addEventListener('click', openRoom);
+    byId('open-3d').addEventListener('click', openPreview);
+    byId('room-3d').addEventListener('click', openPreview);
     byId('use-camera').addEventListener('click', () => void this.openAr());
-    byId('scan-preview').addEventListener('click', () => {
-      void askMotion();
-      void this.openPreview();
-    });
+    byId('scan-preview').addEventListener('click', () => (this.room ? openRoom() : openPreview()));
+    this.placeHere.addEventListener('click', () => this.session?.place?.());
+    byId('move-it').addEventListener('click', () => this.session?.move?.());
     byId('close-view').addEventListener('click', () => this.requestLanding());
     // The no-camera view zooms with a pinch on a touch screen, and with the wheel or a trackpad pinch on a computer.
     if (!window.matchMedia('(pointer: coarse)').matches) this.dragHint.textContent = 'Click to read · drag to turn · scroll to zoom';
@@ -136,7 +183,7 @@ export class App {
     const generation = this.enterView('starting');
     this.status.textContent = 'Opening the camera…';
     try {
-      await this.startAr(generation, config.engine, motion);
+      await this.startAr(generation, config.engine, motion, 'cv');
     } catch (error) {
       if (generation !== this.generation) return;
       let problem = (error as { problem?: ArProblem } | null)?.problem ?? 'engine';
@@ -148,7 +195,7 @@ export class App {
         this.map = null;
         this.stage.replaceChildren();
         try {
-          await this.startAr(generation, 'mindar', motion);
+          await this.startAr(generation, 'mindar', motion, 'cv');
           return;
         } catch (second) {
           if (generation !== this.generation) return;
@@ -160,9 +207,34 @@ export class App {
     }
   }
 
+  /**
+   * The room view: the reader places the copy in the room, no printed CV needed. Whatever stops it, the
+   * reader lands in the 3D view with a short note why; it never tries MindAR, which needs the printed CV.
+   * motion: askMotion(), asked for inside the tap.
+   */
+  private async openRoom(motion: Promise<boolean>): Promise<void> {
+    if (this.view === 'starting' || this.view === 'room') return; // from the CV view is fine (its "Can't find it?" link)
+    const generation = this.enterView('starting', 'room');
+    this.status.textContent = 'Opening the camera…';
+    const allowed = await motion;
+    if (generation !== this.generation) return;
+    if (!allowed) {
+      void this.openPreview(roomMessages.motion);
+      return;
+    }
+    try {
+      await this.startAr(generation, 'xr8', Promise.resolve(true), 'room');
+    } catch (error) {
+      if (generation !== this.generation) return;
+      console.error('[room]', error);
+      const problem = (error as { problem?: ArProblem } | null)?.problem ?? 'engine';
+      void this.openPreview(roomMessages[problem]);
+    }
+  }
+
   /** Makes and starts the AR view on one engine, with its map. Rejects with an ArStartError. */
-  private async startAr(generation: number, engine: 'xr8' | 'mindar', motion: Promise<boolean>): Promise<void> {
-    const session = engine === 'mindar' ? await this.makeMindAr(generation) : await this.makeXr(generation, motion);
+  private async startAr(generation: number, engine: 'xr8' | 'mindar', motion: Promise<boolean>, mode: 'cv' | 'room'): Promise<void> {
+    const session = engine === 'mindar' ? await this.makeMindAr(generation) : await this.makeXr(generation, motion, mode);
     if (!session || generation !== this.generation) return;
     this.session = session;
     await session.start();
@@ -180,8 +252,13 @@ export class App {
       session.attach(map);
       this.map = map;
     }
-    this.setView('ar');
-    this.setTracking(session.showing);
+    if (mode === 'room') {
+      this.setView('room');
+      this.setPlace(session.placeState ?? 'wait');
+    } else {
+      this.setView('ar');
+      this.setTracking(session.showing);
+    }
   }
 
   /** The MindAR view (?engine=mindar), with its map attached before it starts. */
@@ -193,7 +270,7 @@ export class App {
     ]);
     const targetSrc = await loadTarget();
     if (generation !== this.generation) return null;
-    const session = new ArSession(this.stage, targetSrc, this.arEvents(generation));
+    const session = new ArSession(this.stage, targetSrc, this.arEvents(generation, 'cv'));
     this.session = session;
     const map = await createMap({
       mode: 'ar',
@@ -210,8 +287,8 @@ export class App {
     return session;
   }
 
-  /** The 8th Wall view: its map is made once it has started (openAr). */
-  private async makeXr(generation: number, motion: Promise<boolean>): Promise<ArView | null> {
+  /** The 8th Wall view: its map is made once it has started (startAr). */
+  private async makeXr(generation: number, motion: Promise<boolean>, mode: 'cv' | 'room'): Promise<ArView | null> {
     const [{ XrSession }, , motionAllowed] = await Promise.all([
       import('./ar/session-xr'),
       this.contentReady,
@@ -219,7 +296,7 @@ export class App {
       import('./map'), // fetched alongside, used once the view has started
     ]);
     if (generation !== this.generation) return null;
-    return new XrSession(this.stage, this.arEvents(generation), { motion: motionAllowed });
+    return new XrSession(this.stage, this.arEvents(generation, mode), { motion: motionAllowed, mode });
   }
 
   private async openPreview(message?: string): Promise<void> {
@@ -272,14 +349,14 @@ export class App {
     }
   }
 
-  /** Leaves the current view and enters a new one. Returns the new generation. */
-  private enterView(view: 'starting' | 'preview'): number {
+  /** Leaves the current view and enters a new one. Returns the new generation. nav: the view its history entry names. */
+  private enterView(view: 'starting' | 'preview', nav: NavState['view'] = view === 'preview' ? 'preview' : 'ar'): number {
     const fromLanding = this.view === 'landing';
     this.teardown();
     this.generation += 1;
     this.setView(view);
     this.landingNote.hidden = true;
-    const state: NavState = { view: view === 'preview' ? 'preview' : 'ar' };
+    const state: NavState = { view: nav };
     if (fromLanding) history.pushState(state, '');
     else history.replaceState(state, '');
     return this.generation;
@@ -302,6 +379,11 @@ export class App {
     window.clearTimeout(this.scanHelpTimer);
     this.endZoomHint();
     this.zoomHinted = false;
+    window.clearTimeout(this.roomHelpTimer);
+    window.clearTimeout(this.roomHintTimer);
+    this.roomHelpTimer = 0;
+    this.roomHelpStarted = false;
+    this.roomHinted = false;
     this.session?.stop(); // also disposes the map
     this.session = null;
     this.viewer?.stop();
@@ -311,6 +393,10 @@ export class App {
     delete document.body.dataset.tracking;
     delete document.body.dataset.scanHelp;
     delete document.body.dataset.dragged;
+    delete document.body.dataset.place;
+    delete document.body.dataset.roomHelp;
+    delete document.body.dataset.roomHint;
+    this.placeHere.style.removeProperty('--progress');
     this.dragHint.textContent = this.dragHintText;
   }
 
@@ -319,8 +405,9 @@ export class App {
     document.body.dataset.mode = view;
   }
 
-  private arEvents(generation: number): ArEvents {
+  private arEvents(generation: number, mode: 'cv' | 'room'): ArEvents {
     const live = (): boolean => generation === this.generation;
+    const cv = mode === 'cv';
     return {
       onCameraOpen: () => {
         if (live()) this.status.textContent = 'Getting ready…';
@@ -332,21 +419,59 @@ export class App {
         this.toast.show('The camera stopped. Tap Start AR to try again.');
       },
       onFound: () => {
-        if (live()) this.setTracking(true);
+        if (live() && cv) this.setTracking(true);
       },
       onLost: () => {
-        if (live()) this.setTracking(false);
+        if (live() && cv) this.setTracking(false);
       },
       onTap: (id) => {
-        if (live() && id) this.handleTap(id);
+        if (!live()) return;
+        this.endRoomHint();
+        if (id) this.handleTap(id);
       },
       onZoom: () => {
-        if (live()) this.endZoomHint();
+        if (!live()) return;
+        this.endZoomHint();
+        this.endRoomHint();
       },
       onDrag: () => {
-        if (live()) this.endZoomHint();
+        if (!live()) return;
+        this.endZoomHint();
+        this.endRoomHint();
+      },
+      onPlace: (state) => {
+        if (live()) this.setPlace(state);
+      },
+      onPlaceProgress: (share) => {
+        if (live()) this.placeHere.style.setProperty('--progress', share.toFixed(3));
       },
     };
+  }
+
+  /**
+   * The room view's state: its hint, its buttons (by data-place in app.css), the link to the 3D view if the
+   * room is still not tracked after 12 s, and the gestures hint for 6 s after the copy is first placed.
+   */
+  private setPlace(state: PlaceUi): void {
+    document.body.dataset.place = state;
+    this.roomHint.textContent = ROOM_HINTS[state];
+    if (state === 'wait' && !this.roomHelpStarted) {
+      this.roomHelpStarted = true;
+      this.roomHelpTimer = window.setTimeout(() => (document.body.dataset.roomHelp = 'yes'), ROOM_HELP_AFTER_MS);
+    } else if (state !== 'wait') {
+      window.clearTimeout(this.roomHelpTimer); // tracked in time: the link never shows in this view
+    }
+    if (state === 'placed' && !this.roomHinted) {
+      this.roomHinted = true;
+      this.roomHintTimer = window.setTimeout(() => this.endRoomHint(), ROOM_HINT_MS);
+    }
+  }
+
+  /** The room view's gestures hint has been read: it stays away for later placings in this view. */
+  private endRoomHint(): void {
+    if (!this.roomHinted) return;
+    window.clearTimeout(this.roomHintTimer);
+    document.body.dataset.roomHint = 'off';
   }
 
   /** Shows or hides the scanning hint; the first time the sheet is found, shows the pinch hint for a moment. */
@@ -381,7 +506,7 @@ export class App {
 
   private openCard(id: string): void {
     const item = this.cardItem(id);
-    const view = this.view === 'preview' ? 'preview' : 'ar';
+    const view = this.view === 'preview' ? 'preview' : this.view === 'room' ? 'room' : 'ar';
     if (!item) return;
     const wasOpen = this.cards.current !== null;
     this.cards.open(item, this.pointer, this.positionOf(id));
@@ -461,7 +586,8 @@ export class App {
         const tracking = this.session ? (this.session.tracking ? `yes, ${this.session.steadyState}` : 'no') : '-';
         const scale = (this.session?.mapScale ?? config.mapScale).toFixed(2);
         const camera = this.session?.cameraSize ? ` · camera ${this.session.cameraSize}` : '';
-        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking} · size ${scale}${camera}\n${settings}`;
+        const room = this.view === 'room' ? ' · room' : '';
+        panel.textContent = `${this.view} · ${fps} fps · ${calls} draw calls · tracking ${tracking} · size ${scale}${camera}\n${settings}${room}`;
       }
       requestAnimationFrame(tick);
     };

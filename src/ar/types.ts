@@ -5,8 +5,18 @@
 import type { WebGLRenderer } from 'three';
 import type { MapModule } from '../stage/map-contract';
 
-/** Why AR could not start: the app picks its message and sends the reader to the no-camera view. */
-export type ArProblem = 'denied' | 'no-camera' | 'unsupported' | 'engine';
+/**
+ * Why AR could not start: the app picks its message and sends the reader to the no-camera view. 'no-room':
+ * the room view was asked for, but this device cannot track the room.
+ */
+export type ArProblem = 'denied' | 'no-camera' | 'unsupported' | 'engine' | 'no-room';
+
+/**
+ * The room view's state, as the app shows it (room-place.ts): the room is not tracked yet (wait), the faint
+ * page follows the phone (aim), the copy is placed (placed) or being moved by hand (drag), or it is placed
+ * but hidden while the room is tracked poorly (lost).
+ */
+export type PlaceUi = 'wait' | 'aim' | 'placed' | 'drag' | 'lost';
 
 export class ArStartError extends Error {
   readonly problem: ArProblem;
@@ -33,6 +43,10 @@ export interface ArEvents {
   onZoom(): void;
   /** The reader dragged one finger across the view to turn the map. */
   onDrag(): void;
+  /** The room view only: its state changed. */
+  onPlace(state: PlaceUi): void;
+  /** The room view only, while aiming: how near it is to placing itself, 0 to 1 (at most 10 times a second). */
+  onPlaceProgress(share: number): void;
 }
 
 /** An AR view, as the app uses it. */
@@ -55,4 +69,10 @@ export interface ArView {
   attach(map: MapModule): void;
   /** Stops the camera and tracking and frees everything, the map included. Safe to call at any time. */
   stop(): void;
+  /** The room view only: its state now. */
+  readonly placeState?: PlaceUi;
+  /** The room view only: place the copy where the faint page is ("Place here"). */
+  place?(): void;
+  /** The room view only: pick the copy up again and aim anew ("Move"). */
+  move?(): void;
 }
