@@ -703,7 +703,8 @@ export class XrSession implements ArView {
   /** The finger lifted: the copy stays where it is and turns to face the reader again. */
   private readonly handleDrop = (): void => {
     this.finger = null;
-    if (this.placer.state !== 'drag') return;
+    // Closing the view while the copy is held drops it too (stop() disposes HoldDrag): tell the app nothing.
+    if (this.stopped || this.placer.state !== 'drag') return;
     this.placer.drop();
     this.map?.reaim?.();
     this.emitPlace();

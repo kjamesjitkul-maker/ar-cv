@@ -103,21 +103,18 @@ export class HoldDrag {
     }
   };
 
-  /** Ends the press: drops what is held, if anything. */
+  /**
+   * Ends the press: drops what is held, if anything. The pointer capture is left alone: the browser ends it
+   * when the finger lifts. Releasing it while the finger is still down (a second finger ended the hold)
+   * would send that finger's lift to whatever is under it, such as a button, and the gesture detectors on
+   * the view would never hear it.
+   */
   private end(): void {
     window.clearTimeout(this.timer);
     this.timer = 0;
-    const press = this.press;
     this.press = null;
     if (!this.grabbed) return;
     this.grabbed = false;
-    if (press) {
-      try {
-        if (this.element.hasPointerCapture(press.id)) this.element.releasePointerCapture(press.id);
-      } catch {
-        // already released
-      }
-    }
     this.handlers.onDrop();
   }
 
