@@ -122,6 +122,13 @@ export interface MapModule {
    */
   drag?(dx: number, dy: number, done: boolean): void;
   /**
+   * Optional. A drag is starting: the ray through the point where the finger (or the mouse) went down.
+   * The app calls it just before the first drag() of each drag. Return true when the map uses this drag
+   * itself (the website view scrolls the page under the finger): the no-camera view then sends the drag
+   * to drag() instead of turning its camera, and the mouse wheel there scrolls too.
+   */
+  press?(raycaster: Raycaster): boolean;
+  /**
    * Optional. True while the map still shows something after hide(), such as a section of the 3D CV
    * brought close to read: in AR, taps then still reach pick() and tap() while the sheet is lost.
    */

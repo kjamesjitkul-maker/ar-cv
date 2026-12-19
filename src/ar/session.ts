@@ -282,7 +282,7 @@ export class ArSession implements ArView {
     }
     this.tap = new TapDetector(this.container, this.handleTap);
     this.pinch = new PinchZoom(this.container, this.handleZoom);
-    this.dragTurn = new DragTurn(this.container, this.handleDrag);
+    this.dragTurn = new DragTurn(this.container, this.handleDrag, this.handleDragStart);
     this.mindar.renderer.setAnimationLoop(this.frame);
   }
 
@@ -372,6 +372,13 @@ export class ArSession implements ArView {
     if (!this.shown) return; // nothing on screen to resize
     this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget * factor, config.zoom.min, config.zoom.max);
     this.events.onZoom();
+  };
+
+  /** A drag starts: tell the map where, so it can scroll the page under the finger. */
+  private readonly handleDragStart = (ndc: THREE.Vector2): void => {
+    if (!this.map?.press || !this.shown) return;
+    this.raycaster.setFromCamera(ndc, this.mindar.camera);
+    this.map.press(this.raycaster);
   };
 
   /** One finger: the map turns itself (if it can), and eases back when the finger lifts. */

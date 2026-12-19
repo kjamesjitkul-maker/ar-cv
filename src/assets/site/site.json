@@ -1,0 +1,1898 @@
+{
+ "note": "Made by tools/site/capture.mjs (npm run site). Sizes and boxes in CSS px; pictures at \"scale\" px per CSS px.",
+ "base": "https://kjamesjitkul-maker.github.io/",
+ "page": {
+  "width": 900,
+  "height": 9079,
+  "scale": 1.5,
+  "bar": {
+   "file": "bar.jpg",
+   "height": 65,
+   "links": [
+    {
+     "r": [
+      36,
+      16.8,
+      223.3,
+      30.4
+     ],
+     "go": "y:0"
+    },
+    {
+     "r": [
+      760.1,
+      14.6,
+      103.9,
+      34.8
+     ],
+     "go": "url:https://kjamesjitkul-maker.github.io/cv.pdf"
+    }
+   ]
+  },
+  "tiles": [
+   {
+    "file": "page-0.jpg",
+    "y": 0,
+    "h": 1280
+   },
+   {
+    "file": "page-1.jpg",
+    "y": 1280,
+    "h": 1280
+   },
+   {
+    "file": "page-2.jpg",
+    "y": 2560,
+    "h": 1280
+   },
+   {
+    "file": "page-3.jpg",
+    "y": 3840,
+    "h": 1280
+   },
+   {
+    "file": "page-4.jpg",
+    "y": 5120,
+    "h": 1280
+   },
+   {
+    "file": "page-5.jpg",
+    "y": 6400,
+    "h": 1280
+   },
+   {
+    "file": "page-6.jpg",
+    "y": 7680,
+    "h": 1280
+   },
+   {
+    "file": "page-7.jpg",
+    "y": 8960,
+    "h": 119
+   }
+  ],
+  "links": [
+   {
+    "r": [
+     36,
+     423.4,
+     192.7,
+     42
+    ],
+    "go": "y:833"
+   },
+   {
+    "r": [
+     240.7,
+     423.4,
+     165.5,
+     42
+    ],
+    "go": "url:https://kjamesjitkul-maker.github.io/cv.pdf"
+   },
+   {
+    "r": [
+     36,
+     1128.7,
+     828,
+     587.4
+    ],
+    "go": "p:helloprint"
+   },
+   {
+    "r": [
+     36,
+     1734.1,
+     405,
+     485.7
+    ],
+    "go": "p:ar-cv"
+   },
+   {
+    "r": [
+     459,
+     1734.1,
+     405,
+     485.7
+    ],
+    "go": "p:mainslides"
+   },
+   {
+    "r": [
+     36,
+     2237.9,
+     405,
+     462.5
+    ],
+    "go": "p:sales-team"
+   },
+   {
+    "r": [
+     459,
+     2237.9,
+     405,
+     462.5
+    ],
+    "go": "p:audit"
+   },
+   {
+    "r": [
+     36,
+     2718.4,
+     828,
+     610.7
+    ],
+    "go": "p:orbit3d"
+   },
+   {
+    "r": [
+     36,
+     3347,
+     405,
+     462.5
+    ],
+    "go": "p:house-finder"
+   },
+   {
+    "r": [
+     459,
+     3347,
+     405,
+     462.5
+    ],
+    "go": "p:home-server"
+   },
+   {
+    "r": [
+     36,
+     3827.5,
+     405,
+     439.2
+    ],
+    "go": "p:cassian"
+   },
+   {
+    "r": [
+     36,
+     4469.7,
+     394,
+     146.4
+    ],
+    "go": "p:digital-twin"
+   },
+   {
+    "r": [
+     470,
+     4469.7,
+     394,
+     146.4
+    ],
+    "go": "p:splat-prep"
+   },
+   {
+    "r": [
+     36,
+     4616.1,
+     394,
+     125.1
+    ],
+    "go": "p:skills"
+   },
+   {
+    "r": [
+     470,
+     4616.1,
+     394,
+     125.1
+    ],
+    "go": "p:control-room"
+   },
+   {
+    "r": [
+     36,
+     4741.2,
+     394,
+     125.1
+    ],
+    "go": "p:truss"
+   },
+   {
+    "r": [
+     470,
+     4741.2,
+     394,
+     125.1
+    ],
+    "go": "p:pod"
+   },
+   {
+    "r": [
+     36,
+     4866.4,
+     394,
+     125.1
+    ],
+    "go": "p:finance"
+   },
+   {
+    "r": [
+     548.8,
+     8787,
+     235.4,
+     42
+    ],
+    "go": "url:https://www.linkedin.com/in/kornchirat-jitkul-64823027b"
+   },
+   {
+    "r": [
+     548.8,
+     8839,
+     165.5,
+     42
+    ],
+    "go": "url:https://kjamesjitkul-maker.github.io/cv.pdf"
+   },
+   {
+    "r": [
+     548.8,
+     8891,
+     212.4,
+     27.2
+    ],
+    "go": "url:https://github.com/kjamesjitkul-maker"
+   }
+  ]
+ },
+ "order": [
+  "helloprint",
+  "ar-cv",
+  "mainslides",
+  "sales-team",
+  "audit",
+  "orbit3d",
+  "house-finder",
+  "home-server",
+  "cassian",
+  "digital-twin",
+  "splat-prep",
+  "skills",
+  "control-room",
+  "truss",
+  "pod",
+  "finance"
+ ],
+ "projects": {
+  "helloprint": {
+   "title": "See it on your wall: AR for HelloPrint",
+   "width": 480,
+   "height": 2936,
+   "scale": 2,
+   "bar": {
+    "file": "helloprint-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "helloprint-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "helloprint-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "helloprint-2.jpg",
+     "y": 2048,
+     "h": 888
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      270.1,
+      181.6,
+      42
+     ],
+     "go": "url:https://kjamesjitkul-maker.github.io/helloprint-ar-poster/"
+    },
+    {
+     "r": [
+      211.6,
+      270.1,
+      233.8,
+      42
+     ],
+     "go": "url:https://kjamesjitkul-maker.github.io/helloprint-ar-poster/#ar=sim"
+    },
+    {
+     "r": [
+      20,
+      322.1,
+      171.8,
+      42
+     ],
+     "go": "url:https://github.com/kjamesjitkul-maker/helloprint-ar-poster"
+    },
+    {
+     "r": [
+      20,
+      1040.1,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      1040.1,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      1040.1,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      284,
+      1040.1,
+      80,
+      52
+     ],
+     "go": "thumb:3"
+    },
+    {
+     "r": [
+      372,
+      1040.1,
+      80,
+      52
+     ],
+     "go": "thumb:4"
+    },
+    {
+     "r": [
+      20,
+      1100.1,
+      80,
+      52
+     ],
+     "go": "thumb:5"
+    },
+    {
+     "r": [
+      20,
+      2851.5,
+      209.5,
+      48
+     ],
+     "go": "p:finance"
+    },
+    {
+     "r": [
+      391.5,
+      2851.5,
+      68.5,
+      48
+     ],
+     "go": "p:ar-cv"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     388,
+     440,
+     768
+    ],
+    "files": [
+     null,
+     "helloprint-g1.jpg",
+     "helloprint-g2.jpg",
+     "helloprint-g3.jpg",
+     "helloprint-g4.jpg",
+     "helloprint-g5.jpg"
+    ]
+   }
+  },
+  "ar-cv": {
+   "title": "AR CV",
+   "width": 480,
+   "height": 2676,
+   "scale": 2,
+   "bar": {
+    "file": "ar-cv-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "ar-cv-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "ar-cv-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "ar-cv-2.jpg",
+     "y": 2048,
+     "h": 628
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      235.2,
+      174.7,
+      42
+     ],
+     "go": "url:https://kjamesjitkul-maker.github.io/ar-cv/"
+    },
+    {
+     "r": [
+      204.7,
+      235.2,
+      234.5,
+      42
+     ],
+     "go": "url:https://kjamesjitkul-maker.github.io/ar-cv/?preview"
+    },
+    {
+     "r": [
+      20,
+      287.2,
+      171.8,
+      42
+     ],
+     "go": "url:https://github.com/kjamesjitkul-maker/ar-cv"
+    },
+    {
+     "r": [
+      20,
+      982.2,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      982.2,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      982.2,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      284,
+      982.2,
+      80,
+      52
+     ],
+     "go": "thumb:3"
+    },
+    {
+     "r": [
+      372,
+      982.2,
+      80,
+      52
+     ],
+     "go": "thumb:4"
+    },
+    {
+     "r": [
+      20,
+      1042.2,
+      80,
+      52
+     ],
+     "go": "thumb:5"
+    },
+    {
+     "r": [
+      108,
+      1042.2,
+      80,
+      52
+     ],
+     "go": "thumb:6"
+    },
+    {
+     "r": [
+      20,
+      2572.5,
+      211.2,
+      67
+     ],
+     "go": "p:helloprint"
+    },
+    {
+     "r": [
+      358.5,
+      2572.5,
+      101.5,
+      67
+     ],
+     "go": "p:mainslides"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     353,
+     440,
+     745
+    ],
+    "files": [
+     null,
+     "ar-cv-g1.jpg",
+     "ar-cv-g2.jpg",
+     "ar-cv-g3.jpg",
+     "ar-cv-g4.jpg",
+     "ar-cv-g5.jpg",
+     "ar-cv-g6.jpg"
+    ]
+   }
+  },
+  "mainslides": {
+   "title": "MainSlides",
+   "width": 480,
+   "height": 2886,
+   "scale": 2,
+   "bar": {
+    "file": "mainslides-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "mainslides-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "mainslides-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "mainslides-2.jpg",
+     "y": 2048,
+     "h": 838
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      264,
+      205.5,
+      42
+     ],
+     "go": "url:https://mainslides.com/"
+    },
+    {
+     "r": [
+      235.5,
+      264,
+      156.7,
+      42
+     ],
+     "go": "url:https://app.mainslides.com/"
+    },
+    {
+     "r": [
+      20,
+      959,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      959,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      959,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      284,
+      959,
+      80,
+      52
+     ],
+     "go": "thumb:3"
+    },
+    {
+     "r": [
+      372,
+      959,
+      80,
+      52
+     ],
+     "go": "thumb:4"
+    },
+    {
+     "r": [
+      20,
+      1019,
+      80,
+      52
+     ],
+     "go": "thumb:5"
+    },
+    {
+     "r": [
+      20,
+      2782,
+      75,
+      67
+     ],
+     "go": "p:ar-cv"
+    },
+    {
+     "r": [
+      248.8,
+      2782,
+      211.2,
+      67
+     ],
+     "go": "p:sales-team"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     330,
+     440,
+     745
+    ],
+    "files": [
+     null,
+     "mainslides-g1.jpg",
+     "mainslides-g2.jpg",
+     "mainslides-g3.jpg",
+     "mainslides-g4.jpg",
+     "mainslides-g5.jpg"
+    ]
+   }
+  },
+  "sales-team": {
+   "title": "An AI sales team for Orbit 3D",
+   "width": 480,
+   "height": 2210,
+   "scale": 2,
+   "bar": {
+    "file": "sales-team-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "sales-team-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "sales-team-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "sales-team-2.jpg",
+     "y": 2048,
+     "h": 162
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      2106.2,
+      101.5,
+      67
+     ],
+     "go": "p:mainslides"
+    },
+    {
+     "r": [
+      248.8,
+      2106.2,
+      211.2,
+      67
+     ],
+     "go": "p:audit"
+    }
+   ],
+   "gallery": null
+  },
+  "audit": {
+   "title": "From paper folder to audit file",
+   "width": 480,
+   "height": 2596,
+   "scale": 2,
+   "bar": {
+    "file": "audit-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "audit-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "audit-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "audit-2.jpg",
+     "y": 2048,
+     "h": 548
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      660.3,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      660.3,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      660.3,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      284,
+      660.3,
+      80,
+      52
+     ],
+     "go": "thumb:3"
+    },
+    {
+     "r": [
+      372,
+      660.3,
+      80,
+      52
+     ],
+     "go": "thumb:4"
+    },
+    {
+     "r": [
+      20,
+      720.3,
+      80,
+      52
+     ],
+     "go": "thumb:5"
+    },
+    {
+     "r": [
+      108,
+      720.3,
+      80,
+      52
+     ],
+     "go": "thumb:6"
+    },
+    {
+     "r": [
+      20,
+      2493,
+      211.2,
+      67
+     ],
+     "go": "p:sales-team"
+    },
+    {
+     "r": [
+      377.3,
+      2493,
+      82.7,
+      67
+     ],
+     "go": "p:orbit3d"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     296,
+     440,
+     480
+    ],
+    "files": [
+     null,
+     "audit-g1.jpg",
+     "audit-g2.jpg",
+     "audit-g3.jpg",
+     "audit-g4.jpg",
+     "audit-g5.jpg",
+     "audit-g6.jpg"
+    ]
+   }
+  },
+  "orbit3d": {
+   "title": "Orbit 3D",
+   "width": 480,
+   "height": 2991,
+   "scale": 2,
+   "bar": {
+    "file": "orbit3d-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "orbit3d-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "orbit3d-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "orbit3d-2.jpg",
+     "y": 2048,
+     "h": 943
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      264,
+      163.8,
+      42
+     ],
+     "go": "url:https://orbit3d.nl/en.html"
+    },
+    {
+     "r": [
+      193.8,
+      264,
+      264,
+      42
+     ],
+     "go": "url:https://superspl.at/s?id=6270cc96"
+    },
+    {
+     "r": [
+      20,
+      316,
+      198.6,
+      42
+     ],
+     "go": "url:https://superspl.at/s?id=3f86514a"
+    },
+    {
+     "r": [
+      20,
+      1011,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      1011,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      1011,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      284,
+      1011,
+      80,
+      52
+     ],
+     "go": "thumb:3"
+    },
+    {
+     "r": [
+      372,
+      1011,
+      80,
+      52
+     ],
+     "go": "thumb:4"
+    },
+    {
+     "r": [
+      20,
+      1071,
+      80,
+      52
+     ],
+     "go": "thumb:5"
+    },
+    {
+     "r": [
+      108,
+      1071,
+      80,
+      52
+     ],
+     "go": "thumb:6"
+    },
+    {
+     "r": [
+      196,
+      1071,
+      80,
+      52
+     ],
+     "go": "thumb:7"
+    },
+    {
+     "r": [
+      284,
+      1071,
+      80,
+      52
+     ],
+     "go": "thumb:8"
+    },
+    {
+     "r": [
+      20,
+      2887,
+      211.2,
+      67
+     ],
+     "go": "p:audit"
+    },
+    {
+     "r": [
+      298.2,
+      2887,
+      161.8,
+      67
+     ],
+     "go": "p:house-finder"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     382,
+     440,
+     745
+    ],
+    "files": [
+     null,
+     "orbit3d-g1.jpg",
+     "orbit3d-g2.jpg",
+     "orbit3d-g3.jpg",
+     "orbit3d-g4.jpg",
+     "orbit3d-g5.jpg",
+     "orbit3d-g6.jpg",
+     "orbit3d-g7.jpg",
+     "orbit3d-g8.jpg"
+    ]
+   }
+  },
+  "house-finder": {
+   "title": "House Finder Breda",
+   "width": 480,
+   "height": 2321,
+   "scale": 2,
+   "bar": {
+    "file": "house-finder-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "house-finder-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "house-finder-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "house-finder-2.jpg",
+     "y": 2048,
+     "h": 273
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      2236.2,
+      82.7,
+      48
+     ],
+     "go": "p:orbit3d"
+    },
+    {
+     "r": [
+      317.1,
+      2236.2,
+      142.9,
+      48
+     ],
+     "go": "p:home-server"
+    }
+   ],
+   "gallery": null
+  },
+  "home-server": {
+   "title": "A home AI server",
+   "width": 480,
+   "height": 2441,
+   "scale": 2,
+   "bar": {
+    "file": "home-server-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "home-server-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "home-server-1.jpg",
+     "y": 1024,
+     "h": 1024
+    },
+    {
+     "file": "home-server-2.jpg",
+     "y": 2048,
+     "h": 393
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      925.3,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      925.3,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      925.3,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      284,
+      925.3,
+      80,
+      52
+     ],
+     "go": "thumb:3"
+    },
+    {
+     "r": [
+      372,
+      925.3,
+      80,
+      52
+     ],
+     "go": "thumb:4"
+    },
+    {
+     "r": [
+      20,
+      985.3,
+      80,
+      52
+     ],
+     "go": "thumb:5"
+    },
+    {
+     "r": [
+      108,
+      985.3,
+      80,
+      52
+     ],
+     "go": "thumb:6"
+    },
+    {
+     "r": [
+      196,
+      985.3,
+      80,
+      52
+     ],
+     "go": "thumb:7"
+    },
+    {
+     "r": [
+      284,
+      985.3,
+      80,
+      52
+     ],
+     "go": "thumb:8"
+    },
+    {
+     "r": [
+      20,
+      2356.1,
+      161.8,
+      48
+     ],
+     "go": "p:house-finder"
+    },
+    {
+     "r": [
+      266.5,
+      2356.1,
+      193.5,
+      48
+     ],
+     "go": "p:cassian"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     296,
+     440,
+     745
+    ],
+    "files": [
+     null,
+     "home-server-g1.jpg",
+     "home-server-g2.jpg",
+     "home-server-g3.jpg",
+     "home-server-g4.jpg",
+     "home-server-g5.jpg",
+     "home-server-g6.jpg",
+     "home-server-g7.jpg",
+     "home-server-g8.jpg"
+    ]
+   }
+  },
+  "cassian": {
+   "title": "Cassian, my AI assistant",
+   "width": 480,
+   "height": 1717,
+   "scale": 2,
+   "bar": {
+    "file": "cassian-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "cassian-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "cassian-1.jpg",
+     "y": 1024,
+     "h": 693
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      1613.1,
+      142.9,
+      67
+     ],
+     "go": "p:home-server"
+    },
+    {
+     "r": [
+      248.8,
+      1613.1,
+      211.2,
+      67
+     ],
+     "go": "p:digital-twin"
+    }
+   ],
+   "gallery": null
+  },
+  "digital-twin": {
+   "title": "Digital Twin x Physical Internet",
+   "width": 480,
+   "height": 2030,
+   "scale": 2,
+   "bar": {
+    "file": "digital-twin-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "digital-twin-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "digital-twin-1.jpg",
+     "y": 1024,
+     "h": 1006
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      325.1,
+      230.1,
+      42
+     ],
+     "go": "url:https://kjamesjitkul-maker.github.io/Digital-Twin-Poster/"
+    },
+    {
+     "r": [
+      260.1,
+      325.1,
+      171.8,
+      42
+     ],
+     "go": "url:https://github.com/kjamesjitkul-maker/Digital-Twin-Poster"
+    },
+    {
+     "r": [
+      20,
+      807.1,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      807.1,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      20,
+      1945.8,
+      193.5,
+      48
+     ],
+     "go": "p:cassian"
+    },
+    {
+     "r": [
+      363.5,
+      1945.8,
+      96.5,
+      48
+     ],
+     "go": "p:splat-prep"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     391,
+     440,
+     472
+    ],
+    "files": [
+     null,
+     "digital-twin-g1.jpg"
+    ]
+   }
+  },
+  "splat-prep": {
+   "title": "Splat prep",
+   "width": 480,
+   "height": 1450,
+   "scale": 2,
+   "bar": {
+    "file": "splat-prep-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "splat-prep-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "splat-prep-1.jpg",
+     "y": 1024,
+     "h": 426
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      1347,
+      211.2,
+      67
+     ],
+     "go": "p:digital-twin"
+    },
+    {
+     "r": [
+      288.6,
+      1347,
+      171.4,
+      67
+     ],
+     "go": "p:skills"
+    }
+   ],
+   "gallery": null
+  },
+  "skills": {
+   "title": "My own Claude skills",
+   "width": 480,
+   "height": 1043,
+   "scale": 2,
+   "bar": {
+    "file": "skills-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "skills-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "skills-1.jpg",
+     "y": 1024,
+     "h": 19
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      939.7,
+      96.5,
+      67
+     ],
+     "go": "p:splat-prep"
+    },
+    {
+     "r": [
+      248.8,
+      939.7,
+      211.2,
+      67
+     ],
+     "go": "p:control-room"
+    }
+   ],
+   "gallery": null
+  },
+  "control-room": {
+   "title": "A control room for my PC's AI",
+   "width": 480,
+   "height": 1671,
+   "scale": 2,
+   "bar": {
+    "file": "control-room-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "control-room-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "control-room-1.jpg",
+     "y": 1024,
+     "h": 647
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      1586.6,
+      171.4,
+      48
+     ],
+     "go": "p:skills"
+    },
+    {
+     "r": [
+      301.6,
+      1586.6,
+      158.4,
+      48
+     ],
+     "go": "p:truss"
+    }
+   ],
+   "gallery": null
+  },
+  "truss": {
+   "title": "Mini stage truss kit",
+   "width": 480,
+   "height": 1426,
+   "scale": 2,
+   "bar": {
+    "file": "truss-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "truss-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "truss-1.jpg",
+     "y": 1024,
+     "h": 402
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      588.5,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      588.5,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      20,
+      1322.9,
+      211.2,
+      67
+     ],
+     "go": "p:control-room"
+    },
+    {
+     "r": [
+      257.4,
+      1322.9,
+      202.6,
+      67
+     ],
+     "go": "p:pod"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     268,
+     440,
+     377
+    ],
+    "files": [
+     null,
+     "truss-g1.jpg"
+    ]
+   }
+  },
+  "pod": {
+   "title": "Print-on-demand designs",
+   "width": 480,
+   "height": 1490,
+   "scale": 2,
+   "bar": {
+    "file": "pod-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "pod-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "pod-1.jpg",
+     "y": 1024,
+     "h": 466
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      874.5,
+      80,
+      52
+     ],
+     "go": "thumb:0"
+    },
+    {
+     "r": [
+      108,
+      874.5,
+      80,
+      52
+     ],
+     "go": "thumb:1"
+    },
+    {
+     "r": [
+      196,
+      874.5,
+      80,
+      52
+     ],
+     "go": "thumb:2"
+    },
+    {
+     "r": [
+      20,
+      1405.9,
+      158.4,
+      48
+     ],
+     "go": "p:truss"
+    },
+    {
+     "r": [
+      250.5,
+      1405.9,
+      209.5,
+      48
+     ],
+     "go": "p:finance"
+    }
+   ],
+   "gallery": {
+    "r": [
+     20,
+     268,
+     440,
+     663
+    ],
+    "files": [
+     null,
+     "pod-g1.jpg",
+     "pod-g2.jpg"
+    ]
+   }
+  },
+  "finance": {
+   "title": "Household finance tracker",
+   "width": 480,
+   "height": 1072,
+   "scale": 2,
+   "bar": {
+    "file": "finance-bar.jpg",
+    "height": 65,
+    "links": [
+     {
+      "r": [
+       426,
+       12,
+       40,
+       40
+      ],
+      "go": "close"
+     }
+    ]
+   },
+   "tiles": [
+    {
+     "file": "finance-0.jpg",
+     "y": 0,
+     "h": 1024
+    },
+    {
+     "file": "finance-1.jpg",
+     "y": 1024,
+     "h": 48
+    }
+   ],
+   "links": [
+    {
+     "r": [
+      20,
+      968.8,
+      202.6,
+      67
+     ],
+     "go": "p:pod"
+    },
+    {
+     "r": [
+      248.8,
+      968.8,
+      211.2,
+      67
+     ],
+     "go": "p:helloprint"
+    }
+   ],
+   "gallery": null
+  }
+ }
+}

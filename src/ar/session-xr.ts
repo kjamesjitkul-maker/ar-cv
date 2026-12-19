@@ -332,7 +332,7 @@ export class XrSession implements ArView {
     if (this.stopped) return;
     this.tap = new TapDetector(this.container, this.handleTap);
     this.pinch = new PinchZoom(this.container, this.handleZoom);
-    this.dragTurn = new DragTurn(this.container, this.handleDrag);
+    this.dragTurn = new DragTurn(this.container, this.handleDrag, this.handleDragStart);
     if (this.room) {
       this.holdDrag = new HoldDrag(
         this.container,
@@ -548,6 +548,13 @@ export class XrSession implements ArView {
     if (!this.shown) return;
     this.zoomTarget = THREE.MathUtils.clamp(this.zoomTarget * factor, config.zoom.min, config.zoom.max);
     this.events.onZoom();
+  };
+
+  /** A drag starts: tell the map where, so it can scroll the page under the finger. */
+  private readonly handleDragStart = (ndc: THREE.Vector2): void => {
+    if (this.finger || !this.map?.press || !this.camera || !this.shown) return;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    this.map.press(this.raycaster);
   };
 
   private readonly handleDrag = (dx: number, dy: number, done: boolean): void => {

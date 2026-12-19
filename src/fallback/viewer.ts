@@ -3,12 +3,15 @@
 // "View without camera", when AR cannot start, and with ?preview while designing
 // the map. It never loads MindAR. The map has the AR view's size over the sheet
 // (config.mapScale); a pinch here moves the camera instead of resizing the map.
+// A map can take a drag itself (MapModule.press, the website view's scrolling page): a drag that starts on
+// it, and the mouse wheel over it, go to the map instead of turning or zooming the view.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import paperUrl from '../assets/sheet/paper.png?url';
 import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
+import { DragTurn } from '../stage/drag';
 import { addDebugHelpers, addLights } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 import { PhoneLook } from './phone-look';
@@ -98,6 +101,10 @@ export class PreviewViewer {
   private readonly sizer = new THREE.Group();
   private readonly controls: OrbitControls;
   private readonly tap: TapDetector;
+  /** Drags that started on something the map scrolls go to the map (mapDrag), not to the controls. */
+  private readonly drag: DragTurn;
+  private mapDrag = false;
+  private wheelTimer = 0;
   private readonly raycaster = new THREE.Raycaster();
   private readonly resizeObserver: ResizeObserver;
   private readonly reducedMotion: boolean;
@@ -170,6 +177,12 @@ export class PreviewViewer {
     if (import.meta.env.DEV) (window as unknown as { __preview?: PreviewViewer }).__preview = this;
 
     this.tap = new TapDetector(this.renderer.domElement, this.handleTap);
+    this.drag = new DragTurn(this.renderer.domElement, this.handleMapDrag);
+    // Capture phase on the container: decided before OrbitControls sees the pointer on the canvas.
+    container.addEventListener('pointerdown', this.handlePress, true);
+    container.addEventListener('pointerup', this.handleRelease, true);
+    container.addEventListener('pointercancel', this.handleRelease, true);
+    container.addEventListener('wheel', this.handleWheel, { capture: true, passive: false });
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('pointerleave', this.handlePointerLeave);
     this.resizeObserver = new ResizeObserver(() => this.fit(false));
@@ -201,6 +214,12 @@ export class PreviewViewer {
     this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
     this.tap.dispose();
+    this.drag.dispose();
+    window.clearTimeout(this.wheelTimer);
+    this.container.removeEventListener('pointerdown', this.handlePress, true);
+    this.container.removeEventListener('pointerup', this.handleRelease, true);
+    this.container.removeEventListener('pointercancel', this.handleRelease, true);
+    this.container.removeEventListener('wheel', this.handleWheel, true);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerleave', this.handlePointerLeave);
     this.controls.dispose();
@@ -296,6 +315,45 @@ export class PreviewViewer {
     this.map?.hover?.(id);
     this.renderer.domElement.style.cursor = id ? 'pointer' : '';
   }
+
+  private toNdc(event: { clientX: number; clientY: number }, out: THREE.Vector2): THREE.Vector2 {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return out.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  }
+
+  /** A first finger (or the mouse) goes down: on something the map scrolls, the drag is the map's. */
+  private readonly handlePress = (event: PointerEvent): void => {
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0) || !this.map?.press) return;
+    this.raycaster.setFromCamera(this.toNdc(event, this.pointer), this.camera);
+    this.mapDrag = this.map.press(this.raycaster);
+    this.controls.enabled = !this.mapDrag;
+  };
+
+  private readonly handleRelease = (event: PointerEvent): void => {
+    if (!event.isPrimary) return;
+    // The map's drag (if any) still gets its end from DragTurn, which listens on the canvas after this.
+    this.controls.enabled = true;
+  };
+
+  private readonly handleMapDrag = (dx: number, dy: number, done: boolean): void => {
+    if (!this.mapDrag || !this.map?.drag) return;
+    this.map.drag(dx, dy, done);
+    if (done) this.mapDrag = false;
+  };
+
+  /** The mouse wheel over something the map scrolls scrolls it, instead of zooming. */
+  private readonly handleWheel = (event: WheelEvent): void => {
+    if (!this.map?.press || !this.map.drag) return;
+    this.raycaster.setFromCamera(this.toNdc(event, this.pointer), this.camera);
+    if (!this.map.press(this.raycaster)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+    const height = this.renderer.domElement.clientHeight || window.innerHeight;
+    this.map.drag(0, (-event.deltaY * lines) / height, false);
+    this.map.drag(0, 0, true); // no extra glide: wheels and trackpads bring their own
+    this.pointerMoved = true; // the link under the mouse has changed
+  };
 
   private readonly handleTap = (ndc: THREE.Vector2): void => {
     if (!this.map) return;

@@ -14,6 +14,7 @@ import { loadLocalContent } from './content/local';
 import { categoryNames, placeholderContent } from './content/placeholder';
 import type { PreviewViewer } from './fallback/viewer';
 import { CENTRE_ID, type MapContent, type MapModule } from './stage/map-contract';
+import { chosenConcept } from './map/choice';
 import { CardLayer, type CardItem } from './ui/card';
 import { Toast } from './ui/toast';
 
@@ -47,14 +48,32 @@ const roomMessages: Record<ArProblem | 'motion', string> = {
   engine: 'AR could not start on this device, so here it is in 3D instead.',
 };
 
+/** The website view (the default look): its project cards open, and a finger scrolls its page. */
+const SITE_VIEW = chosenConcept() === 'site';
+
 /** The room view's hint, for each of its states. */
 const ROOM_HINTS: Record<PlaceUi, string> = {
   wait: 'Move your phone slowly to scan the room',
   aim: 'Aim at a wall or open space, then hold still',
-  placed: 'Tap to read · hold to move · pinch to resize',
+  placed: SITE_VIEW ? 'Tap a project · drag to scroll · hold to move' : 'Tap to read · hold to move · pinch to resize',
   drag: 'Drag to move it, let go to drop it',
   lost: 'Move your phone slowly to find the room again',
 };
+
+/** The hints over the camera view and the no-camera view. */
+const HINTS = SITE_VIEW
+  ? {
+      ar: 'Tap a project · drag to scroll · pinch to zoom',
+      touch: 'Tap a project · drag to scroll · pinch to zoom',
+      mouse: 'Click a project · scroll the page · drag beside it to turn',
+      phone: 'Move your phone to look around · tap a project',
+    }
+  : {
+      ar: 'Tap to read · drag to turn · pinch to zoom',
+      touch: 'Tap to read · drag to turn · pinch to zoom',
+      mouse: 'Click to read · drag to turn · scroll to zoom',
+      phone: 'Move your phone to look around · tap to read',
+    };
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -143,7 +162,8 @@ export class App {
     byId('move-it').addEventListener('click', () => this.session?.move?.());
     byId('close-view').addEventListener('click', () => this.requestLanding());
     // The no-camera view zooms with a pinch on a touch screen, and with the wheel or a trackpad pinch on a computer.
-    if (!window.matchMedia('(pointer: coarse)').matches) this.dragHint.textContent = 'Click to read · drag to turn · scroll to zoom';
+    byId('zoom-hint').textContent = HINTS.ar;
+    this.dragHint.textContent = window.matchMedia('(pointer: coarse)').matches ? HINTS.touch : HINTS.mouse;
     this.dragHintText = this.dragHint.textContent ?? '';
     // Remember where taps start, so a card can grow out of the tapped point.
     this.stage.addEventListener('pointerdown', (event) => (this.pointer = { x: event.clientX, y: event.clientY }), {
@@ -320,7 +340,7 @@ export class App {
             document.body.dataset.dragged = 'yes';
           },
           onPhoneLook: () => {
-            if (generation === this.generation) this.dragHint.textContent = 'Move your phone to look around · tap to read';
+            if (generation === this.generation) this.dragHint.textContent = HINTS.phone;
           },
         },
         prefersReducedMotion(),
