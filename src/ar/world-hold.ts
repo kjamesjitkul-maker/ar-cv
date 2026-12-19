@@ -105,6 +105,16 @@ export class WorldHold {
     if (this.follow) this.state = 'none';
   }
 
+  /**
+   * The room view (room-place.ts) placed the copy: the shown pose becomes the average, so the follow
+   * ease never moves it again until the next sighting. The CV views never call it.
+   */
+  freeze(): void {
+    this.average.copy(this.position);
+    this.averageTurn.copy(this.quaternion);
+    this.averageWidth = this.width;
+  }
+
   /** Moves the shown pose for one frame. */
   step(dt: number): void {
     const s = this.settings;

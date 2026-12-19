@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc",
+    "test": "node --test tools/room-place.test.ts",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "qr": "swift tools/cv/add-qr.swift private/cv-original.pdf private/cv.pdf",

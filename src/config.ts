@@ -5,6 +5,7 @@
 // example ?mincf=0.0001&beta=500&hold=follow&face=0.5. They are read once on load.
 
 import type { CameraSteadySettings } from './ar/camera-steady';
+import type { RoomSettings } from './ar/room-place';
 import type { SteadySettings } from './ar/steady';
 import type { AnchorSettings } from './ar/world-hold';
 
@@ -77,6 +78,43 @@ function cameraSteadySettings(strength: number): CameraSteadySettings | null {
   };
 }
 
+/** The room view's numbers (see room below). Distances in room units, about a metre each; times in seconds. */
+function roomSettings(): RoomSettings {
+  return {
+    eyeHeight: numberParam('roomheight', 1.4, 0.5, 3), // ?roomheight=
+    floatDistance: 1.2,
+    nearShare: 0.9,
+    hitMin: 0.4,
+    hitMax: 4,
+    offWall: 0.03,
+    wallPitch: 40, // degrees
+    aimPitchMin: -35, // degrees
+    aimPitchMax: 25, // degrees
+    hitInterval: 0.1,
+    hitSpread: 0.06, // share of the screen
+    hitAgree: 0.15,
+    wallBlend: 0.2,
+    wallOn: 2, // samples
+    wallOff: 0.4,
+    nearestHold: 0.5,
+    widthPerDistance: 0.28,
+    minWidth: 0.15,
+    maxWidth: 1.2,
+    minAim: 1.5,
+    stillTime: 1.2,
+    stillSpeed: 0.08, // room units per second
+    stillTurn: 8, // degrees per second
+    motionTau: 0.15,
+    ghostRate: 8, // per second
+    ghostDelay: 0.45,
+    ghostPlaced: numberParam('ghost', 0, 0, 1), // ?ghost=
+    grabPop: 1.06,
+    // While aiming the page follows the phone: sightings averaged over 0.2 s, the shown pose easing at 10 per
+    // second, about 0.3 s behind in all.
+    anchor: { ...anchorSettings(1), window: 0.2, followRate: 10 },
+  };
+}
+
 /** The smallest and largest the map can be, in map scale (see mapScale). */
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 6;
@@ -113,6 +151,19 @@ export const config = {
 
   /** With room tracking: the copy fades out if the room is tracked poorly this long while the CV is out of view (ms). */
   poorRoomMs: 2000,
+
+  /**
+   * The room view, for a reader without the printed CV (src/ar/room-place.ts; James, 19 Dec 2026). A faint
+   * copy of the page sits where the phone points: on a wall 0.4 to 4 m ahead if tracked points show one
+   * (3 cm off it), otherwise floating 1.2 m ahead, upright, at the height the phone points (35 degrees
+   * below level to 25 above). It is 0.28 times its distance wide, so it looks the same size wherever it
+   * goes. It places itself once the phone has been held still (slower than 8 cm/s and 8 degrees/s) for
+   * 1.2 s, and never sooner than 1.5 s after it appeared; "Place here" or a tap places it at once. Points are
+   * looked up 5 at a time every 0.1 s; two wall samples in a row make a wall, 0.4 s without a point on it
+   * makes open space. The room's units come from the phone's starting height, taken as 1.4 m (a reader
+   * standing; ?roomheight= changes it). ?ghost= keeps the faint page showing after placing (0 to 1).
+   */
+  room: roomSettings(),
 
   /** Height ÷ width of the printed sheet (A4 portrait). */
   sheetAspect: 297 / 210,
@@ -185,8 +236,11 @@ export const config = {
   /** If the camera is open but tracking has not started after this long, give up (ms). */
   startTimeoutMs: 30_000,
 
-  /** A tap moves at most this far (px) and lasts at most this long (ms); anything else is a drag. */
-  tap: { maxMove: 10, maxMs: 300 },
+  /**
+   * A tap moves at most this far (px) and lasts at most this long (ms); anything else is a drag. In the room
+   * view, a press held this long (ms) without moving further picks the copy up to move it.
+   */
+  tap: { maxMove: 10, maxMs: 300, holdMs: 400 },
 };
 
 /** ?debug draws the sheet's outline, the axes and the map's allowed space. */
