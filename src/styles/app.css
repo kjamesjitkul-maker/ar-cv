@@ -337,8 +337,9 @@ body:not([data-mode="landing"]) .landing {
   gap: 8px;
 }
 
-/* Phones that can track the room: the 3D view as a quiet link under the two buttons. */
+/* Phones that can track the room: the 3D view as a quiet link under the two buttons (a 44 px tap area). */
 .landing-3d {
+  min-height: 44px;
   margin: 6px 0 0 -12px;
 }
 
@@ -786,6 +787,7 @@ body:not([data-tracking="no"]) .scan-frame::after {
 }
 
 .scan-help .text-button {
+  min-height: 44px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 400ms var(--ease), text-decoration-color 200ms var(--ease);
@@ -846,10 +848,12 @@ body[data-mode="room"] .room-bar {
   pointer-events: auto;
 }
 
+/* On narrow phones (320 to 360 px) a long hint wraps onto two lines instead of being cut off. */
 #room-hint {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
   transition: opacity 400ms var(--ease);
 }
@@ -860,6 +864,26 @@ body[data-place="placed"][data-room-hint="off"] #room-hint {
 
 .room-bar .button {
   min-width: 180px;
+}
+
+/* "Place here" is paper white: a dark shadow keeps its edge on a white wall. */
+.room-bar .button.primary {
+  box-shadow:
+    inset 0 -2px 0 rgba(22, 20, 18, 0.12),
+    var(--glass-shadow);
+}
+
+/* The 3D link sits on the camera picture, often a bright wall, and only shows when the reader is stuck:
+   a glass backing like the hint's, and a 44 px tap area. */
+.room-bar .text-button {
+  padding: 11px 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: var(--glass-shadow);
+  text-shadow: none;
 }
 
 #place-here,

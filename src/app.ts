@@ -41,7 +41,7 @@ const fallbackMessages: Record<ArProblem, string> = {
 const roomMessages: Record<ArProblem | 'motion', string> = {
   motion: 'Placing it in your room needs motion access, so here it is in 3D instead.',
   'no-room': 'This device cannot track the room, so here it is in 3D instead.',
-  denied: 'Camera access is off, so here it is in 3D instead. To place it in your room, allow the camera for this site and try again.',
+  denied: 'Camera access is off, so here it is in 3D instead. To place it in your room, allow the camera for this site, then close this view and try again.',
   'no-camera': 'No camera could be opened, so here it is in 3D instead.',
   unsupported: 'This browser cannot use the camera here, so here it is in 3D instead.',
   engine: 'AR could not start on this device, so here it is in 3D instead.',
@@ -416,7 +416,7 @@ export class App {
         if (!live()) return;
         this.goLanding();
         history.replaceState(null, '');
-        this.toast.show('The camera stopped. Tap Start AR to try again.');
+        this.toast.show(cv ? 'The camera stopped. Tap Start AR to try again.' : 'The camera stopped. Tap Place it in your room to try again.');
       },
       onFound: () => {
         if (live() && cv) this.setTracking(true);
