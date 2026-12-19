@@ -6,8 +6,13 @@
 
 import { config } from '../config';
 
+// While James tries the room view on his own phone, it is offered only with ?room in the address, so the live
+// landing card stays as it was for everyone else. Set to true to offer it to every phone that can do it.
+const ROOM_FOR_EVERYONE = false;
+
 export function roomLikely(): boolean {
   if (config.engine !== 'xr8' || !config.worldTracking) return false;
+  if (!ROOM_FOR_EVERYONE && !new URLSearchParams(location.search).has('room') && !import.meta.env.DEV) return false;
   // npm run dev only: ?fakeroom simulates the engine and a room on a computer (src/dev/fake-xr.ts).
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('fakeroom')) return true;
   if (!window.isSecureContext || !('DeviceOrientationEvent' in window)) return false;
