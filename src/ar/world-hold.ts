@@ -115,6 +115,17 @@ export class WorldHold {
     this.averageWidth = this.width;
   }
 
+  /**
+   * The room view placed the copy by hand ("Place here" or a tap): the shown pose glides to this pose at
+   * the follow rate, as no sightings come while it is placed, and room-place.ts freezes it once it gets
+   * there. The CV views never call it.
+   */
+  settleAt(position: THREE.Vector3, quaternion: THREE.Quaternion, width: number): void {
+    this.average.copy(position);
+    this.averageTurn.copy(quaternion);
+    this.averageWidth = width;
+  }
+
   /** Moves the shown pose for one frame. */
   step(dt: number): void {
     const s = this.settings;

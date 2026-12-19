@@ -391,17 +391,28 @@ test('k) room not tracked: it waits and never places itself', () => {
   assert.equal(sim.lockedAt, null);
 });
 
-test('l) place(): placed at once, then fixed while the phone moves', () => {
+test('l) place(): placed at once where the phone points, the page glides there, then fixed while the phone moves', () => {
   setPose(0, 1.4, 0);
   const sim = new Sim(none());
   sim.placer.setTracked(true);
   sim.run(0.3, (t) => setPose(0.3 * t, 1.4, 0, 10 * t));
+  // Where the phone points at the tap; the faint page trails a little behind it while the phone moves.
+  const target = cam.position.clone().addScaledVector(forward(), 1.2);
+  const behind = sim.placer.hold.position.distanceTo(target);
   assert.equal(sim.placer.place(), true);
   assert.equal(sim.placer.state, 'placed');
+  const moving = (t: number): void =>
+    setPose(0.4 * Math.sin(t), 1.4 + 0.1 * Math.sin(2 * t), -0.3 * t, 25 * Math.sin(t), 10 * Math.cos(t));
+  sim.run(0.5, moving);
+  const left = sim.placer.hold.position.distanceTo(target);
+  assert.ok(left <= 0.05 * behind, `after 0.5 s still ${(left * 1000).toFixed(1)} mm from the target (from ${(behind * 1000).toFixed(1)} mm)`);
+  sim.run(1, moving);
+  assert.ok(sim.placer.hold.position.distanceTo(target) < 1e-3, 'did not arrive');
   const before = poseOf(sim.placer);
-  sim.run(2, (t) => setPose(0.4 * Math.sin(t), 1.4 + 0.1 * Math.sin(2 * t), -0.3 * t, 25 * Math.sin(t), 10 * Math.cos(t)));
+  sim.run(2, moving);
   assert.equal(sim.placer.state, 'placed');
   assertUnchanged(before, sim.placer);
+  console.log(`  l) the page trailed ${(behind * 1000).toFixed(1)} mm behind the aim at the tap; ${(left * 1000).toFixed(2)} mm left after 0.5 s`);
 });
 
 test('m) move(): back to aiming, 95 % of the way to the new aim within 0.5 s', () => {
@@ -491,6 +502,77 @@ test('o) jitter while aiming at a wall 2 m away and holding still, with 3 cm of 
   console.log(`  o) over 10 runs: ${all.map(mm).join(', ')} mm; average ${mm(average)} mm, largest ${mm(Math.max(...all))} mm`);
   assert.ok(main.total < 0.005, `jitter ${mm(main.total)} mm`);
   assert.ok(average < 0.005, `average jitter ${mm(average)} mm`);
+});
+
+test('p) "Move" while still aimed at the same wall, then "Place here" soon after: it stays on the wall', () => {
+  for (const delay of [DT, 0.1, 0.25, 0.5]) {
+    setPose(0, 1.4, 0);
+    const sim = new Sim(wallAt(-2));
+    sim.placer.setTracked(true);
+    sim.run(3); // places itself on the wall
+    assert.equal(sim.placer.state, 'placed');
+    near(sim.placer.hold.position.z, -1.97, 0.02, 'placed z');
+    let closest = -Infinity; // the page's largest z, nearest the phone
+    sim.placer.move();
+    assert.equal(sim.placer.state, 'aim');
+    for (let i = 0; i < Math.round(delay / DT); i += 1) {
+      sim.step();
+      closest = Math.max(closest, sim.placer.hold.position.z);
+      assert.equal(sim.placer.surface, 'wall', `off the wall ${(sim.time - 3).toFixed(3)} s after Move`);
+    }
+    assert.equal(sim.placer.place(), true);
+    for (let i = 0; i < 60; i += 1) {
+      sim.step();
+      closest = Math.max(closest, sim.placer.hold.position.z);
+    }
+    near(sim.placer.hold.position.z, -1.97, 0.03, `z with Place here ${delay.toFixed(3)} s after Move`);
+    assert.ok(closest <= -1.94, `the page came off the wall to z ${closest.toFixed(3)}`);
+    console.log(`  p) Place here ${(delay * 1000).toFixed(0)} ms after Move: z ${sim.placer.hold.position.z.toFixed(4)}, nearest ${closest.toFixed(4)}`);
+  }
+});
+
+test('q) "Place here" 0.25 s after the faint page appears in front of a wall: the copy lands on the wall', () => {
+  setPose(0, 1.4, 0);
+  const sim = new Sim(wallAt(-2));
+  sim.placer.setTracked(true);
+  let wallAfter = Infinity;
+  for (let i = 0; i < 15; i += 1) {
+    sim.step();
+    if (sim.placer.surface === 'wall' && wallAfter === Infinity) wallAfter = sim.time;
+  }
+  assert.equal(sim.placer.place(), true);
+  sim.run(1.5);
+  near(sim.placer.hold.position.z, -1.97, 0.03, 'z');
+  near(sim.placer.hold.width, 0.28 * 1.97, 0.01, 'width');
+  assertFacesPhone(sim.placer);
+  console.log(`  q) on the wall ${(wallAfter * 1000).toFixed(0)} ms after the page appeared; placed at z ${sim.placer.hold.position.z.toFixed(4)}`);
+});
+
+test('r) "Move" after turning to another wall goes to that wall; turning to open space leaves the wall', () => {
+  setPose(0, 1.4, 0);
+  const sim = new Sim(wallAt(-2));
+  sim.placer.setTracked(true);
+  sim.run(3);
+  assert.equal(sim.placer.state, 'placed');
+  // Turned 30 degrees to the left, at a wall 1.3 ahead: the copy's own depth along the new view is 1.74.
+  const yaw = 30 * DEG;
+  setPose(0, 1.4, 0, 30);
+  sim.hit = planeHits(new THREE.Plane(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 1.3));
+  sim.placer.move();
+  sim.run(1);
+  assert.equal(sim.placer.state, 'aim');
+  assert.equal(sim.placer.surface, 'wall');
+  const onWall = cam.position.clone().addScaledVector(forward(), 1.3 - 0.03);
+  const off = sim.placer.hold.position.distanceTo(onWall);
+  assert.ok(off < 0.03, `${(off * 1000).toFixed(1)} mm from the new wall`);
+  assertFacesPhone(sim.placer);
+
+  // Then turned to open space: no point holds the wall up, so it floats 1.2 ahead again.
+  setPose(0, 1.4, 0, -60);
+  sim.hit = none();
+  sim.run(1);
+  assert.equal(sim.placer.surface, 'air');
+  near(sim.placer.hold.position.distanceTo(cam.position), 1.2, 0.05, 'floating distance');
 });
 
 test('the settings above are still the ones in src/config.ts', () => {

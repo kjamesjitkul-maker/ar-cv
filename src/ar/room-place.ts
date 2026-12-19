@@ -86,6 +86,8 @@ export type HitFn = (x: number, y: number) => readonly HitPoint[];
 const UP = new THREE.Vector3(0, 1, 0);
 const DEG = Math.PI / 180;
 const EPS = 1e-6;
+/** Placed by hand, the page counts as arrived once this close to where it was aimed (room units, radians). */
+const ARRIVED = 1e-4;
 /** The five sample points while aiming: centre, left, right, above, below. */
 const CENTRE = 0;
 const ABOVE = 3;
@@ -138,6 +140,22 @@ export class RoomPlacer {
   private wallDepth = 0;
   private nearest = Infinity;
   private nearestAt = -Infinity;
+  /** The first aim frame from wait: one wall sample is enough, so the page appears straight on the wall. */
+  private quickWall = false;
+  /** The first aim frame after "Move" with the copy on a wall: the wall starts at the copy's depth... */
+  private reseat = false;
+  /** ...and the first wall sample after it replaces that guess outright instead of blending into it. */
+  private reseed = false;
+  /** aim() has worked out a place since aiming began, so place() has somewhere to put the copy. */
+  private aimed = false;
+  /** The page's width at the last sighting while aiming. */
+  private aimWidth = 1;
+
+  // Placed by hand: where it was aimed at that moment, which the shown page glides to.
+  private gliding = false;
+  private readonly lockPoint = new THREE.Vector3();
+  private readonly lockTurn = new THREE.Quaternion();
+  private lockWidth = 1;
 
   // Dragging.
   private grabDistance = 1;
@@ -202,13 +220,16 @@ export class RoomPlacer {
     this.measureMotion(dt, cameraPosition);
     if (this.state !== 'aim') {
       this.progress = 0;
+      if (this.gliding) this.arrive();
       return null;
     }
     this.aimTime += dt;
     const switched = this.aim(time, cameraPosition, cameraQuaternion, hit);
     const still = this.tracked && this.speed < this.s.stillSpeed && this.turnRate < this.s.stillTurn;
     this.stillFor = still && !switched ? this.stillFor + dt : 0;
-    this.hold.sighting(this.point, this.turn, this.widthAt(cameraPosition), time);
+    this.aimWidth = this.widthAt(cameraPosition);
+    this.aimed = true;
+    this.hold.sighting(this.point, this.turn, this.aimWidth, time);
     this.progress = clamp(Math.min(this.aimTime / this.s.minAim, this.stillFor / this.s.stillTime), 0, 1);
     if (this.aimTime >= this.s.minAim - EPS && this.stillFor >= this.s.stillTime - EPS) {
       this.lock();
@@ -217,10 +238,21 @@ export class RoomPlacer {
     return null;
   }
 
-  /** "Place here" or a tap while aiming: places the copy where the faint page is. False if it cannot yet. */
+  /**
+   * "Place here" or a tap while aiming: places the copy where the phone is aimed right now. The faint page
+   * may still be on its way there (just after "Move", or as it swaps between open space and a wall), so it
+   * glides the rest of the way and is then fixed, rather than stopping short in mid-air. False if it
+   * cannot yet.
+   */
   place(): boolean {
-    if (this.state !== 'aim' || !this.tracked || !this.hold.ready) return false;
-    this.lock();
+    if (this.state !== 'aim' || !this.tracked || !this.hold.ready || !this.aimed) return false;
+    this.lockPoint.copy(this.point);
+    this.lockTurn.copy(this.turn);
+    this.lockWidth = this.aimWidth;
+    this.hold.settleAt(this.lockPoint, this.lockTurn, this.lockWidth);
+    this.gliding = true;
+    this.setState('placed');
+    this.progress = 0;
     return true;
   }
 
@@ -236,6 +268,7 @@ export class RoomPlacer {
   /** A long press picked the copy up. cameraPosition: the phone now. */
   grab(cameraPosition: THREE.Vector3): boolean {
     if (this.state !== 'placed' || !this.hold.ready) return false;
+    this.gliding = false;
     this.grabDistance = Math.max(this.s.hitMin, this.hold.position.distanceTo(cameraPosition));
     this.grabWidth = this.hold.width;
     this.surface = 'air';
@@ -309,24 +342,49 @@ export class RoomPlacer {
   }
 
   private enterAim(fromWait: boolean): void {
-    // From wait, the page appears straight at the first place it is aimed at; after "Move" it flies there.
-    if (fromWait) this.hold.restart();
     this.setState('aim');
     this.aimTime = 0;
     this.stillFor = 0;
     this.progress = 0;
-    this.surface = 'air';
-    this.wallRun = 0;
-    this.lastSupport = -Infinity;
-    this.lastSample = -Infinity;
+    this.gliding = false;
+    this.aimed = false;
+    this.lastSample = -Infinity; // the first frame samples at once
     this.nearest = Infinity;
     this.nearestAt = -Infinity;
+    this.reseed = false;
+    // From wait, the page appears straight at the first place it is aimed at, and the first sample alone
+    // may put it on a wall. After "Move" it flies from the copy to where the phone points; if the copy was
+    // on a wall, the wall is kept, starting at the copy's depth (worked out on the first frame, which has
+    // the phone's pose), so a phone still aimed at it does not pull the page off the wall while the first
+    // samples come in. With no points on it the page leaves it after wallOff, as anywhere else.
+    if (fromWait) this.hold.restart();
+    this.quickWall = fromWait;
+    this.reseat = !fromWait && this.surface === 'wall';
+    if (!this.reseat) {
+      this.surface = 'air';
+      this.wallRun = 0;
+      this.lastSupport = -Infinity;
+    }
   }
 
   private lock(): void {
     this.hold.freeze();
+    this.gliding = false;
     this.setState('placed');
     this.progress = 0;
+  }
+
+  /** Placed by hand: once the shown page has reached where it was aimed, it is fixed exactly there. */
+  private arrive(): void {
+    const h = this.hold;
+    if (this.state !== 'placed') {
+      this.gliding = false;
+      return;
+    }
+    if (h.position.distanceTo(this.lockPoint) > ARRIVED || Math.abs(h.width - this.lockWidth) > ARRIVED) return;
+    if (h.quaternion.angleTo(this.lockTurn) > ARRIVED) return;
+    h.freeze();
+    this.gliding = false;
   }
 
   /**
@@ -367,13 +425,32 @@ export class RoomPlacer {
     else this.heading.normalize();
     this.lastHeading.copy(this.heading);
 
+    if (this.reseat) {
+      // Just after "Move", with the copy on a wall: the wall starts at the copy's depth ahead of the phone
+      // (it sits offWall in front of the wall), if that is a depth a wall could be found at.
+      this.reseat = false;
+      const depth = this.gap.subVectors(this.hold.position, camera).dot(f) + s.offWall;
+      if (Math.abs(pitch) <= s.wallPitch * DEG && depth >= s.hitMin && depth <= s.hitMax) {
+        this.wallDepth = depth;
+        this.lastSupport = time;
+        this.reseed = true;
+      } else {
+        this.surface = 'air';
+        this.wallRun = 0;
+        this.lastSupport = -Infinity;
+      }
+    }
+
+    let wallOn = s.wallOn;
     if (hit && time - this.lastSample >= s.hitInterval - EPS) {
       this.lastSample = time;
       if (Math.abs(pitch) <= s.wallPitch * DEG) this.sample(time, camera, hit);
+      if (this.quickWall) wallOn = 1;
     }
+    this.quickWall = false;
 
     let switched = false;
-    if (this.surface === 'air' && this.wallRun >= s.wallOn) {
+    if (this.surface === 'air' && this.wallRun >= wallOn) {
       this.surface = 'wall';
       switched = true;
     } else if (this.surface === 'wall' && time - this.lastSupport > s.wallOff) {
@@ -462,8 +539,9 @@ export class RoomPlacer {
     }
 
     if (agree >= 2 && upright === true) {
-      if (this.surface === 'air' && this.wallRun === 0) this.wallDepth = depth;
+      if ((this.surface === 'air' && this.wallRun === 0) || this.reseed) this.wallDepth = depth;
       else this.wallDepth += (depth - this.wallDepth) * s.wallBlend;
+      this.reseed = false;
       this.wallRun += 1;
       this.lastSupport = time;
     } else if (agree < 2 || upright === false) {
