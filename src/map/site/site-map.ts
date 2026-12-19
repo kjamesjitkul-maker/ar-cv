@@ -1,20 +1,24 @@
 // The website view (James, 19 Dec 2026): "instead of scanning the CV and it would show the digitalized
 // version of the CV, I want to show basically the website version of it, so reader can click into each
-// project and they would see the example of it ... when they click, it would come to the side ... they can
-// either choose to close it or they could click a new one and then it would move out and then they have
-// to move their phone to see it." And: "make it big ... with the CV as a smaller underlay underneath."
+// project and they would see the example of it." And: "make it big ... with the CV as a smaller underlay
+// underneath." Then (20 Dec 2026): "make it so that it's bigger and then it's on a horizontal side. Then
+// when I tap, the top, right, and left screen appear ... not at the same time ... It still be like 3 or 4
+// screens. Then if user tap more, it would then replace the oldest screen ... user can also long press and
+// drag the screen around ... on the top left corner of each screen, I want to have the X symbol so they
+// can close it."
 //
 // The reader points the phone at the CV. A light sweeps down the page, a copy of it peels off, grows and
-// turns into James's website: a big floating browser window above the CV, which stays on the paper as a
-// glowing underlay. The website scrolls under a finger, and its links work: the menu jumps to a section,
-// a project card opens that project. A project's page slides out from behind the website to its right, a
-// little turned towards the reader, so they move the phone to read it. It has the site's close button, its
-// screenshots (tap a thumbnail to change the big one), its links and Previous/Next. Opening another
-// project sends the open one away and brings the new one out in its place.
+// turns into James's website: a big, wide floating browser window above the CV, which stays on the paper
+// as a glowing underlay. The website scrolls under a finger, and its links work: the menu jumps to a
+// section, a project card opens that project. Each project opens in its own window, which slides out from
+// behind the website: the first above it, the next to its right, the next to its left, each tipped
+// towards the reader, so they move the phone to read it. A fourth project takes the place of the oldest
+// window. Each project window has an X in its top-left corner, its screenshots (tap a thumbnail to change
+// the big one), its links and Previous/Next. A long press on any window picks it up to move it.
 //
 // Spaces: root is in map space (map-contract.ts); the app places and sizes it. `stage` is the website
 // window's frame, in panel units: the window is 1 wide and `aspect` tall, centred, +z towards the reader.
-// The projects' pages hang from `pan` inside it, which turns everything round the reader's eye in the
+// The project windows hang from `pan` inside it, which turns everything round the reader's eye in the
 // no-camera view, where there is no phone to turn.
 
 import * as THREE from 'three';
@@ -22,12 +26,22 @@ import type { MapContext, MapFrame, MapModule } from '../../stage/map-contract';
 import { loadPage, PAGE_ASPECT } from '../cv/assets';
 import { clamp01, easeOutBack, lerp, progress, smoothstep, Spring } from '../motion';
 import { loadPicture, PAGE, PROJECTS, SITE_HOST, type Link } from './data';
-import { Panel } from './panel';
+import { Panel, type Zone } from './panel';
 
-/** The website window, in the page's CSS px: a browser strip, then the page in view under its own top bar. */
-const SITE = { chrome: 46, view: 1150, radius: 18 };
-/** A project's page: its width in panel units (the website is 1 wide), the gap to the website and its turn. */
-const DETAIL = { width: 0.7, gap: 0.05, turn: THREE.MathUtils.degToRad(33), radius: 18 };
+const deg = THREE.MathUtils.degToRad;
+
+/** The website window, in the page's CSS px: a browser strip, then the page in view under its own top bar. Wide, as on a computer. */
+const SITE = { chrome: 46, view: 720, radius: 18 };
+/**
+ * A project window: its width in panel units (the website is 1 wide; it has the website's shape), the gap
+ * to the website, how far a side window turns in and the top one tips down, and its strip with the X (CSS px).
+ */
+const DETAIL = { width: 0.8, gap: 0.04, turn: deg(30), tilt: deg(24), radius: 18, chrome: 64 };
+/** Where project windows go, in the order they fill (James: "the top, right, and left screen"). */
+const PLACES = ['top', 'right', 'left'] as const;
+type Place = (typeof PLACES)[number];
+/** The X on a project window's strip: its circle (centre and radius) and the box a tap lights up, in CSS px. */
+const CLOSE = { x: 36, r: 19, box: [12, 8, 48, 48] as [number, number, number, number] };
 /** The paper colour of the site (--paper), shown while a picture loads. */
 const PAPER = new THREE.Color('#f6f5f2');
 
@@ -44,21 +58,35 @@ const SETTLE_RATE = 6;
 const SETTLE_AGAIN = 0.6;
 const MIN_RISE = 0.3;
 const FLOOR = 0.03;
-const SNAP_UP = Math.cos(THREE.MathUtils.degToRad(35));
+const SNAP_UP = Math.cos(deg(35));
 /**
  * Where the website comes to rest, from where the reader is when the CV is found (or placed): this share of
- * the way from the CV to the phone; this share of the view's height tall (at most this share of its width
- * wide); its top edge this share of the view's height above the line to the CV's centre. The phone points
- * at the CV then, so the window fills the top of the screen and the CV shows underneath it. Its width stays
- * between these many sheet widths.
+ * the way from the CV to the phone; this many times the view's width wide, but no taller than this share
+ * of the view's height (on a phone held upright the wide window runs just past both sides: only the site's
+ * empty margins, 7 % of its width on each side, fall outside); its top edge this share of the view's height
+ * above the line to the CV's centre, so the CV shows underneath. Its width stays between these many sheet widths.
  */
-const PLACE = { lift: 0.34, height: 0.6, width: 0.9, top: 0.43, min: 1.1, max: 4.2 };
-/** The no-camera view: the reader's side, how far out the website comes, its width and height above the paper (map units). */
-const PREVIEW = { reader: new THREE.Vector3(0, 0.55, 0.835).normalize(), lift: 0.3, width: 0.9, above: 0.24 };
-/** The hint shown while an open project is off screen. */
+const PLACE = { lift: 0.34, widthOfView: 1.1, heightOfView: 0.62, top: 0.43, min: 1.1, max: 5 };
+/**
+ * The no-camera view: the reader's side, how far out the website comes, its width and the height of its
+ * bottom edge above the paper (map units), and the framing: the sphere that fits on screen has this share
+ * of the website's width as its radius (so the wide window fills an upright phone, its empty margins just
+ * past the sides), round a point this far below the window's centre.
+ */
+const PREVIEW = { reader: new THREE.Vector3(0, 0.55, 0.835).normalize(), lift: 0.3, width: 1.3, above: 0.24, fit: 0.46, below: 0.12 };
+/** The hint shown while the newest project window is off screen. */
 const HINT = { width: 0.78, widthOfHeight: 0.4, down: 0.36, delay: 0.7 };
+const HINT_TEXT = {
+  right: 'Move your phone right to see the project  →',
+  left: '←  Move your phone left to see the project',
+  up: '↑  Move your phone up to see the project',
+  down: '↓  Move your phone down to see the project',
+};
+type HintSide = keyof typeof HINT_TEXT;
 /** The page lying on the paper: how far above it (sheet widths) and how bright its glow. */
 const UNDERLAY = { lift: 0.002, glow: 0.55, margin: 0.09 };
+/** A window held by a long press grows by this much. */
+const POP = 0.04;
 
 /** The page's axes as it lies on the paper, in map space: +x to its right edge, its top towards −Z, its front up. */
 const ON_PAGE = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -117,52 +145,90 @@ const BEAM_FRAGMENT = /* glsl */ `
   }
 `;
 
+/** One project window. */
 interface Slot {
   id: string;
   panel: Panel;
-  /** 0 tucked behind the website, 1 out at its side. */
+  chrome: THREE.CanvasTexture;
+  place: Place;
+  /** Where it sits when open, in pan space: its place, or where the reader moved it. */
+  home: THREE.Vector3;
+  homeTurn: THREE.Quaternion;
+  /** Where it waits before it opens and goes back to when closed: behind the website, a little towards home. */
+  tuck: THREE.Vector3;
+  tuckTurn: THREE.Quaternion;
+  /** Where the no-camera view turns to: home when it opened or was last tapped open again. */
+  look: THREE.Vector3;
+  /** 0 tucked behind the website, 1 out at its place. */
   open: Spring;
-  /** Opening waits for the one before it to start moving out. */
+  /** Opening waits for the window it replaces to start moving out. */
   startAt: number;
+  openedAt: number;
   closing: boolean;
   /** When it started moving out to make room for another, or -1. */
   leftAt: number;
+  /** 1 while a long press holds it. */
+  pop: Spring;
+  /** When its project was tapped again while it was open (a short bounce), or -10. */
+  pulseAt: number;
 }
 
 interface Picked {
   id: string;
   panel: Panel;
   link: Link;
-  inBar: boolean;
+  zone: Zone;
 }
 
-function chromeTexture(): THREE.CanvasTexture {
+/** A window picked up by a long press: the point held, in the window's own units, and its distance from the eye. */
+interface Carried {
+  panel: Panel;
+  slot: Slot | null;
+  grab: THREE.Vector3;
+  distance: number;
+}
+
+const FONT = '"Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+function stripCanvas(width: number, height: number): { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D | null } {
   const scale = 2;
-  const w = PAGE.width * scale;
-  const h = SITE.chrome * scale;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const g = canvas.getContext('2d');
   if (g) {
     g.scale(scale, scale);
     g.fillStyle = '#25221f';
-    g.fillRect(0, 0, PAGE.width, SITE.chrome);
+    g.fillRect(0, 0, width, height);
+  }
+  return { canvas, g };
+}
+
+function stripTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/** The website window's strip: three dots, and the address with a padlock. */
+function siteChrome(): THREE.CanvasTexture {
+  const { canvas, g } = stripCanvas(PAGE.width, SITE.chrome);
+  if (g) {
     ['#ff6159', '#ffbd2e', '#28c941'].forEach((colour, i) => {
       g.fillStyle = colour;
       g.beginPath();
       g.arc(24 + i * 20, SITE.chrome / 2, 6, 0, Math.PI * 2);
       g.fill();
     });
-    const pill = { x: 130, y: 9, w: PAGE.width - 260, h: SITE.chrome - 18 };
+    const pill = { x: 160, y: 9, w: PAGE.width - 320, h: SITE.chrome - 18 };
     g.fillStyle = 'rgba(255, 255, 255, 0.09)';
     g.beginPath();
     g.roundRect(pill.x, pill.y, pill.w, pill.h, pill.h / 2);
     g.fill();
-    g.font = '500 15px "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    g.font = `500 15px ${FONT}`;
     const textWidth = g.measureText(SITE_HOST).width;
     const startX = PAGE.width / 2 - (textWidth + 20) / 2;
-    // A small padlock.
     g.strokeStyle = 'rgba(236, 231, 223, 0.75)';
     g.fillStyle = 'rgba(236, 231, 223, 0.75)';
     g.lineWidth = 1.6;
@@ -174,10 +240,40 @@ function chromeTexture(): THREE.CanvasTexture {
     g.textBaseline = 'middle';
     g.fillText(SITE_HOST, startX + 20, SITE.chrome / 2 + 1);
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+  return stripTexture(canvas);
+}
+
+/** A project window's strip: the X in the top-left corner, and the project's name. */
+function projectChrome(width: number, title: string): THREE.CanvasTexture {
+  const h = DETAIL.chrome;
+  const { canvas, g } = stripCanvas(width, h);
+  if (g) {
+    g.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    g.beginPath();
+    g.arc(CLOSE.x, h / 2, CLOSE.r, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#f4f0ea';
+    g.lineWidth = 2.6;
+    g.lineCap = 'round';
+    const a = 6.5;
+    g.beginPath();
+    g.moveTo(CLOSE.x - a, h / 2 - a);
+    g.lineTo(CLOSE.x + a, h / 2 + a);
+    g.moveTo(CLOSE.x + a, h / 2 - a);
+    g.lineTo(CLOSE.x - a, h / 2 + a);
+    g.stroke();
+    const pill = { x: 96, y: 13, w: width - 192, h: h - 26 };
+    g.fillStyle = 'rgba(255, 255, 255, 0.09)';
+    g.beginPath();
+    g.roundRect(pill.x, pill.y, pill.w, pill.h, pill.h / 2);
+    g.fill();
+    g.font = `600 18px ${FONT}`;
+    g.fillStyle = '#ece7df';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(title, width / 2, h / 2 + 1, pill.w - 40);
+  }
+  return stripTexture(canvas);
 }
 
 function hintTexture(text: string): THREE.CanvasTexture {
@@ -186,7 +282,7 @@ function hintTexture(text: string): THREE.CanvasTexture {
   canvas.height = 120;
   const g = canvas.getContext('2d');
   if (g) {
-    g.font = '600 42px "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    g.font = `600 42px ${FONT}`;
     const width = Math.min(canvas.width - 8, g.measureText(text).width + 84);
     const x = (canvas.width - width) / 2;
     g.fillStyle = 'rgba(12, 14, 19, 0.74)';
@@ -227,7 +323,7 @@ class SiteMap implements MapModule {
   private readonly beamPositions: THREE.BufferAttribute;
   private readonly hint: THREE.Mesh;
   private readonly hintMaterial: THREE.MeshBasicMaterial;
-  private readonly hintTextures: { right: THREE.CanvasTexture | null; left: THREE.CanvasTexture | null } = { right: null, left: null };
+  private readonly hintTextures: Partial<Record<HintSide, THREE.CanvasTexture>> = {};
   private readonly slots: Slot[] = [];
 
   private shown = false;
@@ -242,9 +338,15 @@ class SiteMap implements MapModule {
   private scrolling: Panel | null = null;
   private picked: Picked | null = null;
   private hovered: Picked | null = null;
+  private carried: Carried | null = null;
+  /** The newest project window, or the one last tapped open again: the hint and the no-camera view follow it. */
+  private focused: Slot | null = null;
   private readonly panAmount = new Spring(0);
+  /** Where the no-camera view turns to, kept while it turns back after the window closed. */
+  private readonly panLook = new THREE.Vector3();
+  private readonly sitePop = new Spring(0);
   private readonly hintFade = new Spring(0);
-  private hintSide: 'right' | 'left' = 'right';
+  private hintSide: HintSide = 'right';
 
   /** The rest pose: orientation in map space, centre in sheet widths from the page's centre, width in map units. */
   private readonly restQuaternion = new THREE.Quaternion().copy(ON_PAGE);
@@ -262,8 +364,11 @@ class SiteMap implements MapModule {
   private readonly v4 = new THREE.Vector3();
   private readonly v5 = new THREE.Vector3();
   private readonly q1 = new THREE.Quaternion();
+  private readonly q2 = new THREE.Quaternion();
+  private readonly q3 = new THREE.Quaternion();
   private readonly s1 = new THREE.Vector3();
   private readonly p2 = new THREE.Vector2();
+  private readonly axisX = new THREE.Vector3(1, 0, 0);
   private readonly axisY = new THREE.Vector3(0, 1, 0);
   private readonly identity = new THREE.Quaternion();
 
@@ -273,7 +378,7 @@ class SiteMap implements MapModule {
     this.reduced = context.reducedMotion;
     this.page = page;
     page.anisotropy = Math.max(page.anisotropy, context.renderer.capabilities.getMaxAnisotropy());
-    this.chrome = chromeTexture();
+    this.chrome = siteChrome();
 
     // The website window.
     this.site = new Panel({
@@ -361,7 +466,7 @@ class SiteMap implements MapModule {
     this.beam.frustumCulled = false; // its corners move every frame
     this.beam.renderOrder = -1;
 
-    // The hint that points to an open project the phone is not aimed at.
+    // The hint that points to a project window the phone is not aimed at.
     this.hintMaterial = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, opacity: 0 });
     this.hint = new THREE.Mesh(new THREE.PlaneGeometry(1, 120 / 1024), this.hintMaterial);
     this.hint.renderOrder = 20;
@@ -378,8 +483,8 @@ class SiteMap implements MapModule {
       this.restWidth = PREVIEW.width;
       // In the no-camera view the centre is kept in map units (the sizer is fixed): see stagePose().
       this.restCentre.copy(PREVIEW.reader).multiplyScalar(PREVIEW.lift).addScaledVector(up, PREVIEW.above + height / 2);
-      const target = this.v4.copy(this.restCentre).addScaledVector(up, -0.2);
-      this.view = { target: [target.x, target.y, target.z], radius: 0.5 * height + 0.2 };
+      const target = this.v4.copy(this.restCentre).addScaledVector(up, -PREVIEW.below);
+      this.view = { target: [target.x, target.y, target.z], radius: PREVIEW.fit * PREVIEW.width };
     }
   }
 
@@ -415,30 +520,31 @@ class SiteMap implements MapModule {
     const split = id.indexOf('|');
     const key = id.slice(0, split);
     const go = id.slice(split + 1);
-    const panel = key === 'site' ? this.site : (this.currentSlot()?.id === key ? this.currentSlot()?.panel : null);
+    const panel = key === 'site' ? this.site : this.liveSlot(key)?.panel;
     if (!panel) return true;
     const picked = this.picked && this.picked.panel === panel && this.picked.link.go === go ? this.picked : null;
-    if (picked) panel.flash(picked.link, picked.inBar);
+    if (picked) panel.flash(picked.link, picked.zone);
     if (go.startsWith('p:')) this.openProject(go.slice(2));
     else if (go.startsWith('y:')) this.site.scrollTo(Number(go.slice(2)));
-    else if (go === 'close') this.closeProject();
+    else if (go === 'x') this.closeSlot(this.liveSlot(key));
     else if (go.startsWith('thumb:')) panel.showScreenshot(Number(go.slice(6)));
     else if (go.startsWith('url:')) window.open(go.slice(4), '_blank', 'noopener');
     return true; // the website is the content: the app opens no cards
   }
 
+  /** null: every project window closes (the room view's "Move" calls it before folding the copy away). */
   focus(id: string | null): void {
-    if (id === null) this.closeProject();
+    if (id === null) for (const slot of this.liveSlots()) this.closeSlot(slot);
   }
 
   hover(id: string | null): void {
     const picked = id && this.picked && `${this.picked.id}|${this.picked.link.go}` === id ? this.picked : null;
     if (this.hovered && this.hovered.panel !== picked?.panel) this.hovered.panel.hover(null);
     this.hovered = picked;
-    if (picked) picked.panel.hover(picked.link, picked.inBar);
+    if (picked) picked.panel.hover(picked.link, picked.zone);
   }
 
-  /** A finger or the mouse starts dragging here: the page under it is the one that scrolls. */
+  /** A finger or the mouse starts dragging here: the window under it is the one that scrolls. */
   press(raycaster: THREE.Raycaster): boolean {
     const hit = this.pickPanel(raycaster, false);
     this.scrolling = hit?.panel ?? null;
@@ -452,8 +558,67 @@ class SiteMap implements MapModule {
       this.scrolling = null;
       return;
     }
-    if (!this.camera || this.fade < 0.3) return;
+    if (!this.camera || this.fade < 0.3 || this.carried) return;
     panel.dragBy((dy / panel.screenShare(this.camera)) * panel.height);
+  }
+
+  /** A long press on a window picks it up; carry() then moves it with the finger, drop() lets go. */
+  lift(raycaster: THREE.Raycaster): boolean {
+    const hit = this.pickPanel(raycaster, false);
+    if (!hit) return false;
+    const distance = hit.panel.hitPoint(raycaster, this.p2);
+    if (distance < 0) return false;
+    const point = new THREE.Vector3().copy(raycaster.ray.direction).multiplyScalar(distance).add(raycaster.ray.origin);
+    hit.panel.group.updateWorldMatrix(true, false);
+    this.carried = {
+      panel: hit.panel,
+      slot: this.slots.find((slot) => slot.panel === hit.panel) ?? null,
+      grab: hit.panel.group.worldToLocal(point),
+      distance,
+    };
+    if (this.scrolling === hit.panel) {
+      hit.panel.release();
+      this.scrolling = null;
+    }
+    return true;
+  }
+
+  /**
+   * The held window follows the ray through the finger: the point held stays under it, as far from the eye
+   * as when it was picked up, and the window turns to face the reader, upright.
+   */
+  carry(raycaster: THREE.Raycaster): void {
+    const carried = this.carried;
+    const parent = carried?.panel.group.parent;
+    if (!carried || !parent) return;
+    const { origin, direction } = raycaster.ray;
+    const point = this.v1.copy(direction).multiplyScalar(carried.distance).add(origin);
+    const facing = this.v2.copy(origin).sub(point).normalize();
+    this.stage.getWorldQuaternion(this.q1);
+    const up = this.v3.set(0, 1, 0).applyQuaternion(this.q1);
+    up.addScaledVector(facing, -up.dot(facing));
+    if (up.lengthSq() < 1e-6) up.set(0, 0, -1).applyQuaternion(this.q1).addScaledVector(facing, -up.dot(facing));
+    up.normalize();
+    const right = this.v4.crossVectors(up, facing).normalize();
+    up.crossVectors(facing, right);
+    this.basis.makeBasis(right, up, facing);
+    const turn = this.q2.setFromRotationMatrix(this.basis);
+    carried.panel.group.getWorldScale(this.s1);
+    const offset = this.v5.copy(carried.grab).multiply(this.s1).applyQuaternion(turn);
+    parent.updateWorldMatrix(true, false);
+    const centre = parent.worldToLocal(point.sub(offset));
+    const localTurn = parent.getWorldQuaternion(this.q3).invert().multiply(turn);
+    if (carried.slot) {
+      carried.slot.home.copy(centre);
+      carried.slot.homeTurn.copy(localTurn);
+    } else {
+      carried.panel.group.position.copy(centre);
+      carried.panel.group.quaternion.copy(localTurn);
+    }
+  }
+
+  drop(): void {
+    this.carried = null;
   }
 
   grab(raycaster: THREE.Raycaster): boolean {
@@ -492,24 +657,10 @@ class SiteMap implements MapModule {
     this.stage.visible = this.fade > 0 && this.playing;
     camera.updateMatrixWorld();
 
-    // In the no-camera view nobody turns a phone, so an open project turns into view by itself.
-    const open = this.currentSlot();
-    const panTarget = this.mode === 'preview' && open && !open.closing ? 1 : 0;
-    const pan = this.panAmount.step(panTarget, dt, 6, 1);
-    if (this.mode === 'preview') {
-      // Turn everything round the camera until the project is where the website was, as if the reader had
-      // turned. Angles are measured as atan2(x, -z) in the stage (a turn by a about +y lowers them by a).
-      this.stage.updateWorldMatrix(true, false);
-      const eye = this.stage.worldToLocal(this.v1.setFromMatrixPosition(camera.matrixWorld));
-      const toSite = Math.atan2(-eye.x, eye.z);
-      const toProject = Math.atan2(this.openX() - eye.x, eye.z - this.openZ());
-      const angle = (toProject - toSite) * pan;
-      const c = Math.cos(angle);
-      const s = Math.sin(angle);
-      this.pan.quaternion.setFromAxisAngle(this.axisY, angle);
-      this.pan.position.set(eye.x - (eye.x * c + eye.z * s), 0, eye.z - (-eye.x * s + eye.z * c));
-    }
+    if (this.mode === 'preview') this.turnToFocus(camera, dt);
 
+    const pop = this.sitePop.step(this.carried && !this.carried.slot ? 1 : 0, dt, 14, 1);
+    this.site.group.scale.setScalar(1 + POP * pop);
     this.site.setOpacity(this.fade * swap);
     this.site.update(dt, this.time);
     this.morphMaterial.uniforms.uOpacity.value = this.fade * (1 - swap);
@@ -531,7 +682,10 @@ class SiteMap implements MapModule {
   }
 
   dispose(): void {
-    for (const slot of this.slots) slot.panel.dispose();
+    for (const slot of this.slots) {
+      slot.panel.dispose();
+      slot.chrome.dispose();
+    }
     this.slots.length = 0;
     this.site.dispose();
     this.root.traverse((child) => {
@@ -541,102 +695,195 @@ class SiteMap implements MapModule {
       (mesh.material as THREE.Material).dispose();
     });
     this.chrome.dispose();
-    this.hintTextures.right?.dispose();
-    this.hintTextures.left?.dispose();
+    for (const texture of Object.values(this.hintTextures)) texture?.dispose();
     this.page.dispose(); // frees this renderer's copy; the next view uploads its own
     this.root.removeFromParent();
   }
 
-  // --- projects ---
+  // --- project windows ---
 
-  private currentSlot(): Slot | null {
-    for (let i = this.slots.length - 1; i >= 0; i--) {
-      const slot = this.slots[i];
-      if (slot.leftAt < 0 && !slot.closing) return slot;
-    }
-    return null;
+  /** The windows that are open or opening: not closing, not moving out for a newer one. */
+  private liveSlots(): Slot[] {
+    return this.slots.filter((slot) => !slot.closing && slot.leftAt < 0);
   }
 
+  private liveSlot(id: string): Slot | undefined {
+    return this.slots.find((slot) => slot.id === id && !slot.closing && slot.leftAt < 0);
+  }
+
+  /**
+   * Opens a project in its own window: in the first free place (top, right, left) beside the website, where
+   * it is now, or in the place of the oldest window, which moves out. A project already open bounces
+   * instead, and the view turns to it.
+   */
   private openProject(id: string): void {
     const project = PROJECTS[id];
     if (!project) return;
-    const current = this.currentSlot();
-    if (current?.id === id) return;
-    if (current) current.leftAt = this.time;
+    const live = this.liveSlots();
+    const already = live.find((slot) => slot.id === id);
+    if (already) {
+      already.pulseAt = this.time;
+      already.look.copy(already.home);
+      this.focused = already;
+      return;
+    }
+    const taken = new Set(live.map((slot) => slot.place));
+    const free = PLACES.find((place) => !taken.has(place));
+    const home = new THREE.Vector3();
+    const homeTurn = new THREE.Quaternion();
+    let place: Place;
+    let delay = 0;
+    const sitePosition = this.site.group.position;
+    const siteTurn = this.site.group.quaternion;
+    if (free) {
+      place = free;
+      this.placePose(place, home, homeTurn);
+      home.applyQuaternion(siteTurn).add(sitePosition);
+      homeTurn.premultiply(siteTurn);
+    } else {
+      const oldest = live.reduce((a, b) => (a.openedAt <= b.openedAt ? a : b));
+      oldest.leftAt = this.time;
+      place = oldest.place;
+      home.copy(oldest.home);
+      homeTurn.copy(oldest.homeTurn);
+      delay = 0.14;
+    }
+    const local = this.v1.copy(home).sub(sitePosition).applyQuaternion(this.q1.copy(siteTurn).invert());
+    const tuck = new THREE.Vector3(local.x * 0.3, local.y * 0.3, -0.1).applyQuaternion(siteTurn).add(sitePosition);
+    const chrome = projectChrome(project.width, project.title);
     const panel = new Panel({
       part: project,
-      windowHeight: (this.aspect * project.width) / DETAIL.width,
+      windowHeight: this.aspect * project.width, // the website's shape
+      chrome: DETAIL.chrome,
+      chromeTexture: chrome,
+      chromeLinks: [{ r: CLOSE.box, go: 'x' }],
       barOverlaps: false,
       radius: DETAIL.radius,
       paper: PAPER,
     });
     panel.setOpacity(0);
     this.pan.add(panel.group);
-    this.slots.push({ id, panel, open: new Spring(0), startAt: this.time + (current ? 0.14 : 0), closing: false, leftAt: -1 });
+    const slot: Slot = {
+      id,
+      panel,
+      chrome,
+      place,
+      home,
+      homeTurn,
+      tuck,
+      tuckTurn: siteTurn.clone(),
+      look: home.clone(),
+      open: new Spring(0),
+      startAt: this.time + delay,
+      openedAt: this.time,
+      closing: false,
+      leftAt: -1,
+      pop: new Spring(0),
+      pulseAt: -10,
+    };
+    this.slots.push(slot);
+    this.focused = slot;
   }
 
-  private closeProject(): void {
-    const current = this.currentSlot();
-    if (current) current.closing = true;
+  private closeSlot(slot: Slot | undefined): void {
+    if (!slot) return;
+    slot.closing = true;
+    if (this.carried?.slot === slot) this.carried = null;
+    if (this.focused === slot) {
+      const live = this.liveSlots();
+      this.focused = live.length ? live.reduce((a, b) => (a.openedAt >= b.openedAt ? a : b)) : null;
+    }
   }
 
-  /** Where an open project's page sits beside the website (panel units). */
-  private openX(): number {
-    return 0.5 + DETAIL.gap + (DETAIL.width / 2) * Math.cos(DETAIL.turn);
-  }
-
-  private openZ(): number {
-    return (DETAIL.width / 2) * Math.sin(DETAIL.turn);
+  /** A place beside the website (panel units): its edge near the website's, tipped so its far edge comes towards the reader. */
+  private placePose(place: Place, position: THREE.Vector3, turn: THREE.Quaternion): void {
+    const w = DETAIL.width;
+    const h = DETAIL.width * this.aspect;
+    if (place === 'top') {
+      position.set(0, this.aspect / 2 + DETAIL.gap + (h / 2) * Math.cos(DETAIL.tilt), (h / 2) * Math.sin(DETAIL.tilt));
+      turn.setFromAxisAngle(this.axisX, DETAIL.tilt);
+    } else {
+      const side = place === 'right' ? 1 : -1;
+      position.set(side * (0.5 + DETAIL.gap + (w / 2) * Math.cos(DETAIL.turn)), 0, (w / 2) * Math.sin(DETAIL.turn));
+      turn.setFromAxisAngle(this.axisY, -side * DETAIL.turn);
+    }
   }
 
   private updateSlots(dt: number): void {
-    const tuckX = 0.5 - DETAIL.width / 2 - 0.02;
-    const tuckZ = -0.09;
-    const openX = this.openX();
-    const openZ = this.openZ();
     for (let i = this.slots.length - 1; i >= 0; i--) {
       const slot = this.slots[i];
       const leaving = slot.leftAt >= 0 ? clamp01((this.time - slot.leftAt) / 0.5) : 0;
-      // A page waits behind the website until its first pictures are in, so it never slides out blank.
+      // A window waits behind the website until its first pictures are in, so it never slides out blank.
       const ready = slot.panel.ready || this.time - slot.startAt > 2.5;
       const want = slot.closing || this.time < slot.startAt || !ready ? 0 : 1;
       const p = this.reduced ? slot.open.step(want, dt, 14, 1) : slot.open.step(want, dt, 7.5, 0.72);
       const out = leaving * leaving * (3 - 2 * leaving);
-      const turn = -DETAIL.turn * Math.min(p, 1.1) - 0.55 * out;
       const group = slot.panel.group;
-      group.position.set(lerp(tuckX, openX, p) + 0.6 * out, 0, lerp(tuckZ, openZ, p) + 0.22 * out);
-      group.quaternion.setFromAxisAngle(this.axisY, turn);
-      group.scale.setScalar(DETAIL.width * (this.reduced ? 1 : lerp(0.9, 1, clamp01(p))));
+      // From tucked behind the website (a little towards its place) out to its place.
+      group.position.copy(slot.tuck).lerp(slot.home, p);
+      // Moving out for a newer window: further out, back and away.
+      const away = this.v1.copy(slot.home).sub(slot.tuck);
+      if (away.lengthSq() < 1e-6) away.set(0, 1, 0);
+      group.position.addScaledVector(away.normalize(), 0.45 * out);
+      group.position.addScaledVector(this.v2.set(0, 0, -1).applyQuaternion(slot.tuckTurn), 0.25 * out);
+      group.quaternion.slerpQuaternions(slot.tuckTurn, slot.homeTurn, clamp01(p));
+      const pop = slot.pop.step(this.carried?.slot === slot ? 1 : 0, dt, 14, 1);
+      const since = this.time - slot.pulseAt;
+      const pulse = since < 0.45 && !this.reduced ? Math.sin((Math.PI * since) / 0.45) : 0;
+      const grow = this.reduced ? 1 : lerp(0.88, 1, clamp01(p));
+      group.scale.setScalar(DETAIL.width * grow * (1 - 0.12 * out) * (1 + POP * pop + 0.05 * pulse));
       slot.panel.setOpacity(this.fade * smoothstep(0.05, 0.4, p) * (1 - out));
       slot.panel.update(dt, this.time);
       const gone = (slot.closing && p < 0.03) || leaving >= 1;
       if (gone) {
         slot.panel.dispose();
+        slot.chrome.dispose();
         this.slots.splice(i, 1);
         if (this.scrolling === slot.panel) this.scrolling = null;
         if (this.hovered?.panel === slot.panel) this.hovered = null;
         if (this.picked?.panel === slot.panel) this.picked = null;
+        if (this.carried?.slot === slot) this.carried = null;
+        if (this.focused === slot) this.focused = null;
       }
     }
   }
 
+  /**
+   * The no-camera view: nobody turns a phone, so everything turns round the reader's eye until the focused
+   * project window is where the website was, as if the reader had turned to it (left or right, then up or
+   * down). Angles are measured from the eye in the stage. Nothing turns while a window is held.
+   */
+  private turnToFocus(camera: THREE.Camera, dt: number): void {
+    const focus = this.focused && !this.focused.closing && this.focused.leftAt < 0 ? this.focused : null;
+    const amount = this.panAmount.step(focus ? 1 : 0, dt, 6, 1);
+    if (this.carried) return;
+    if (focus) this.panLook.copy(focus.look);
+    this.stage.updateWorldMatrix(true, false);
+    const eye = this.stage.worldToLocal(this.v1.setFromMatrixPosition(camera.matrixWorld));
+    const look = this.panLook;
+    const yaw = (Math.atan2(look.x - eye.x, eye.z - look.z) - Math.atan2(-eye.x, eye.z)) * amount;
+    const pitch = -(Math.atan2(look.y - eye.y, eye.z - look.z) - Math.atan2(-eye.y, eye.z)) * amount;
+    this.pan.quaternion.setFromAxisAngle(this.axisY, yaw).multiply(this.q1.setFromAxisAngle(this.axisX, pitch));
+    this.pan.position.copy(eye).sub(this.v2.copy(eye).applyQuaternion(this.pan.quaternion));
+  }
+
   // --- tapping ---
 
-  /** The nearest window the ray meets (website or open project), with the link under it if any. */
+  /** The nearest window the ray meets (website or project), with the link under it if any. */
   private pickPanel(raycaster: THREE.Raycaster, needLink: boolean): Picked | null {
     if (this.fade < 0.3 || this.inFirstShow()) return null;
-    const open = this.currentSlot();
     let best: Picked | null = null;
     let bestDistance = Infinity;
-    const candidates: { id: string; panel: Panel }[] = [{ id: 'site', panel: this.site }];
-    if (open && open.open.value > 0.6) candidates.push({ id: open.id, panel: open.panel });
-    for (const { id, panel } of candidates) {
+    const test = (id: string, panel: Panel): void => {
       const distance = panel.hitPoint(raycaster, this.p2);
-      if (distance < 0 || distance >= bestDistance) continue;
+      if (distance < 0 || distance >= bestDistance) return;
       bestDistance = distance; // a nearer window hides what is behind it, link or not
       const found = panel.linkAt(this.p2);
-      best =
-        found || !needLink ? { id, panel, link: found?.link ?? { r: [0, 0, 0, 0], go: '' }, inBar: found?.inBar ?? false } : null;
+      best = found || !needLink ? { id, panel, link: found?.link ?? { r: [0, 0, 0, 0], go: '' }, zone: found?.zone ?? 'page' } : null;
+    };
+    test('site', this.site);
+    for (const slot of this.slots) {
+      if (!slot.closing && slot.leftAt < 0 && slot.open.value > 0.6) test(slot.id, slot.panel);
     }
     return best;
   }
@@ -662,7 +909,7 @@ class SiteMap implements MapModule {
 
   /**
    * The rest pose, from where the reader is: the window faces them, comes part of the way towards them,
-   * fills much of the view and sits above the CV in it, so the CV shows underneath.
+   * spans the view (and more on an upright phone) and sits above the CV in it, so the CV shows underneath.
    */
   private placeRest(camera: THREE.Camera, scale: number, blend: number): void {
     if (this.mode === 'preview') return; // fixed in the constructor
@@ -688,11 +935,9 @@ class SiteMap implements MapModule {
     const aspect = lens.isPerspectiveCamera ? lens.aspect : 0.5;
     const away = distance * (1 - PLACE.lift);
     const viewHeight = 2 * away * Math.tan(fov / 2);
-    let height = PLACE.height * viewHeight;
-    let width = height / this.aspect;
-    if (width > PLACE.width * viewHeight * aspect) width = PLACE.width * viewHeight * aspect;
+    let width = Math.min(PLACE.widthOfView * viewHeight * aspect, (PLACE.heightOfView * viewHeight) / this.aspect);
     width = THREE.MathUtils.clamp(width, PLACE.min, PLACE.max);
-    height = width * this.aspect;
+    const height = width * this.aspect;
 
     const centre = this.v5
       .copy(facing)
@@ -731,7 +976,7 @@ class SiteMap implements MapModule {
     out.setFromRotationMatrix(this.basis);
   }
 
-  /** The four sides of light from the page's corners (on the paper) to the window's. */
+  /** The four sides of light from the page's corners (on the paper) to the website window's. */
   private updateBeam(opacity: number): void {
     this.beam.visible = opacity > 0.003;
     this.beamMaterial.uniforms.uOpacity.value = opacity;
@@ -774,19 +1019,20 @@ class SiteMap implements MapModule {
     this.beamPositions.needsUpdate = true;
   }
 
-  /** In AR: a pill pointing to an open project the phone is not aimed at. */
+  /** In AR: a pill pointing to the newest project window while the phone is not aimed at it. */
   private updateHint(camera: THREE.Camera, dt: number): void {
-    const open = this.currentSlot();
+    const open = this.focused;
     let want = 0;
-    if (this.mode === 'ar' && open && !open.closing && this.time - open.startAt > HINT.delay && this.fade > 0.5) {
+    if (this.mode === 'ar' && open && !open.closing && open.leftAt < 0 && this.time - open.startAt > HINT.delay && this.fade > 0.5) {
       open.panel.group.updateWorldMatrix(true, false);
       const centre = this.v1.setFromMatrixPosition(open.panel.group.matrixWorld);
       const ahead = this.v2.copy(centre).applyMatrix4(camera.matrixWorldInverse);
       const ndc = centre.project(camera);
-      const inView = ahead.z < 0 && Math.abs(ndc.x) < 0.85 && Math.abs(ndc.y) < 1;
+      const inView = ahead.z < 0 && Math.abs(ndc.x) < 0.85 && Math.abs(ndc.y) < 0.9;
       if (!inView) {
         want = 1;
-        this.hintSide = ahead.x >= 0 ? 'right' : 'left';
+        if (Math.abs(ahead.x) >= Math.abs(ahead.y)) this.hintSide = ahead.x >= 0 ? 'right' : 'left';
+        else this.hintSide = ahead.y >= 0 ? 'up' : 'down';
       }
     }
     const fade = this.hintFade.step(want, dt, 9, 1);
@@ -795,7 +1041,7 @@ class SiteMap implements MapModule {
     const side = this.hintSide;
     let texture = this.hintTextures[side];
     if (!texture) {
-      texture = hintTexture(side === 'right' ? 'Move your phone right to see the project  →' : '←  Move your phone left to see the project');
+      texture = hintTexture(HINT_TEXT[side]);
       this.hintTextures[side] = texture;
     }
     if (this.hintMaterial.map !== texture) {

@@ -129,6 +129,18 @@ export interface MapModule {
    */
   press?(raycaster: Raycaster): boolean;
   /**
+   * Optional. A long press (config.tap.holdMs without moving): the ray through the finger (or the mouse).
+   * Return true when the map picked up a part of itself there to move it by hand (the website view: one of
+   * its windows; James, 20 Dec 2026: "long press and drag the screen around"). The app then calls carry()
+   * every frame until the finger lifts, and drop() once; no drag, tap or room-view move happens meanwhile.
+   * In the room view a long press the map does not take picks up the whole copy, as before (grab()).
+   */
+  lift?(raycaster: Raycaster): boolean;
+  /** Optional, with lift(): the ray through the finger now (it may have moved, or the phone turned). */
+  carry?(raycaster: Raycaster): void;
+  /** Optional, with lift(): the finger lifted, or the press was cancelled. */
+  drop?(): void;
+  /**
    * Optional. True while the map still shows something after hide(), such as a section of the 3D CV
    * brought close to read: in AR, taps then still reach pick() and tap() while the sheet is lost.
    */

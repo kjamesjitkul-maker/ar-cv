@@ -19,7 +19,8 @@
 // the room, a faint page follows where the phone points, on a wall or floating (room-place.ts), and the
 // copy peels off it once placed, then stays in the room like the CV view's copy. A long press on the copy
 // picks it up to move it (hold-drag.ts). Everything in that mode is behind `this.room`; the CV view makes
-// exactly the same calls as before.
+// exactly the same calls as before. In both modes a long press the map takes itself (a website window,
+// MapModule.lift) moves only that part (carry.ts); in the room view that comes before moving the copy.
 
 import * as THREE from 'three';
 import targetJson from '../assets/xr/cv.json';
@@ -30,6 +31,7 @@ import { DragTurn } from '../stage/drag';
 import { PinchZoom } from '../stage/pinch';
 import { GhostPage } from '../stage/ghost-page';
 import { HoldDrag } from '../stage/hold-drag';
+import { MapCarry } from '../stage/carry';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 import type { Xr8, Xr8CameraStatus, Xr8ImageDetail, Xr8Module, Xr8TrackingStatus } from '../types/xr8';
@@ -145,6 +147,8 @@ export class XrSession implements ArView {
   /** The faint page on the anchor, or null in the CV view. */
   private readonly ghost: GhostPage | null = null;
   private holdDrag: HoldDrag | null = null;
+  /** A long press on a part of the map (a website window) that the map moves itself. */
+  private carry: MapCarry | null = null;
   /** Where the finger holding the copy is (normalised device coordinates), or null when nothing is held. */
   private finger: THREE.Vector2 | null = null;
   /** The anchor's place on the screen minus the finger's, as the copy was picked up. */
@@ -333,13 +337,12 @@ export class XrSession implements ArView {
     this.tap = new TapDetector(this.container, this.handleTap);
     this.pinch = new PinchZoom(this.container, this.handleZoom);
     this.dragTurn = new DragTurn(this.container, this.handleDrag, this.handleDragStart);
-    if (this.room) {
-      this.holdDrag = new HoldDrag(
-        this.container,
-        { onHold: this.handleHold, onMove: this.handleHoldMove, onDrop: this.handleDrop },
-        config.tap,
-      );
-    }
+    this.carry = new MapCarry(this.container);
+    this.holdDrag = new HoldDrag(
+      this.container,
+      { onHold: this.handleHold, onMove: this.handleHoldMove, onDrop: this.handleDrop },
+      config.tap,
+    );
   }
 
   /** The room view: places the copy where the faint page is ("Place here"). */
@@ -373,6 +376,7 @@ export class XrSession implements ArView {
     this.dragTurn = null;
     this.holdDrag?.dispose();
     this.holdDrag = null;
+    this.carry = null;
     this.finger = null;
     this.ghost?.dispose();
     if (this.xr && this.running) {
@@ -552,13 +556,13 @@ export class XrSession implements ArView {
 
   /** A drag starts: tell the map where, so it can scroll the page under the finger. */
   private readonly handleDragStart = (ndc: THREE.Vector2): void => {
-    if (this.finger || !this.map?.press || !this.camera || !this.shown) return;
+    if (this.finger || this.carry?.active || !this.map?.press || !this.camera || !this.shown) return;
     this.raycaster.setFromCamera(ndc, this.camera);
     this.map.press(this.raycaster);
   };
 
   private readonly handleDrag = (dx: number, dy: number, done: boolean): void => {
-    if (this.finger) return; // the copy is being moved, not turned
+    if (this.finger || this.carry?.active) return; // something is being moved, not turned
     if (!this.map?.drag) return;
     if (!this.shown && !done) return;
     this.map.drag(dx, dy, done);
@@ -591,6 +595,7 @@ export class XrSession implements ArView {
     }
     if (this.room) this.display.visible = this.hold.ready;
     this.steadyCamera(dt);
+    this.carry?.step(this.map, this.camera);
     this.map?.update({ dt, time: this.time, camera: this.camera, scale: this.zoomShown });
   }
 
@@ -685,10 +690,14 @@ export class XrSession implements ArView {
     }
   }
 
-  /** A long press: picks the copy up if the press is on it, it is placed and showing, and no section is up close. */
+  /**
+   * A long press: the map picks up what is under it if it can (a website window); otherwise, in the room
+   * view, it picks the whole copy up if the press is on it, it is placed and showing, and no section is up close.
+   */
   private readonly handleHold = (x: number, y: number): boolean => {
     const camera = this.camera;
-    if (!this.map || !camera || this.placer.state !== 'placed' || !this.shown || this.map.holding) return false;
+    if (this.shown && this.carry?.hold(this.map, camera, x, y)) return true;
+    if (!this.room || !this.map || !camera || this.placer.state !== 'placed' || !this.shown || this.map.holding) return false;
     const ndc = this.toNdc(x, y, new THREE.Vector2());
     this.raycaster.setFromCamera(ndc, camera);
     const onCopy = this.map.grab ? this.map.grab(this.raycaster) : this.map.pick(this.raycaster) !== null;
@@ -704,11 +713,16 @@ export class XrSession implements ArView {
   };
 
   private readonly handleHoldMove = (x: number, y: number): void => {
-    if (this.finger) this.toNdc(x, y, this.finger);
+    if (this.carry?.active) this.carry.move(x, y);
+    else if (this.finger) this.toNdc(x, y, this.finger);
   };
 
   /** The finger lifted: the copy stays where it is and turns to face the reader again. */
   private readonly handleDrop = (): void => {
+    if (this.carry?.active) {
+      this.carry.drop(this.map);
+      return;
+    }
     this.finger = null;
     // Closing the view while the copy is held drops it too (stop() disposes HoldDrag): tell the app nothing.
     if (this.stopped || this.placer.state !== 'drag') return;

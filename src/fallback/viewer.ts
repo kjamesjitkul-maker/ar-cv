@@ -4,14 +4,17 @@
 // the map. It never loads MindAR. The map has the AR view's size over the sheet
 // (config.mapScale); a pinch here moves the camera instead of resizing the map.
 // A map can take a drag itself (MapModule.press, the website view's scrolling page): a drag that starts on
-// it, and the mouse wheel over it, go to the map instead of turning or zooming the view.
+// it, and the mouse wheel over it, go to the map instead of turning or zooming the view. A long press (or
+// a held mouse button) on a part the map picks up (MapModule.lift, a website window) moves that part.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import paperUrl from '../assets/sheet/paper.png?url';
 import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
+import { MapCarry } from '../stage/carry';
 import { DragTurn } from '../stage/drag';
+import { HoldDrag } from '../stage/hold-drag';
 import { addDebugHelpers, addLights } from '../stage/space';
 import { TapDetector } from '../stage/tap';
 import { PhoneLook } from './phone-look';
@@ -105,6 +108,9 @@ export class PreviewViewer {
   private readonly drag: DragTurn;
   private mapDrag = false;
   private wheelTimer = 0;
+  /** A long press on a part the map moves itself. */
+  private readonly holdDrag: HoldDrag;
+  private readonly carry: MapCarry;
   private readonly raycaster = new THREE.Raycaster();
   private readonly resizeObserver: ResizeObserver;
   private readonly reducedMotion: boolean;
@@ -178,6 +184,24 @@ export class PreviewViewer {
 
     this.tap = new TapDetector(this.renderer.domElement, this.handleTap);
     this.drag = new DragTurn(this.renderer.domElement, this.handleMapDrag);
+    this.carry = new MapCarry(this.renderer.domElement);
+    this.holdDrag = new HoldDrag(
+      this.renderer.domElement,
+      {
+        onHold: (x, y) => {
+          if (!this.carry.hold(this.map, this.camera, x, y)) return false;
+          this.controls.enabled = false;
+          this.renderer.domElement.style.cursor = 'grabbing';
+          return true;
+        },
+        onMove: (x, y) => this.carry.move(x, y),
+        onDrop: () => {
+          this.carry.drop(this.map);
+          this.renderer.domElement.style.cursor = '';
+        },
+      },
+      config.tap,
+    );
     // Capture phase on the container: decided before OrbitControls sees the pointer on the canvas.
     container.addEventListener('pointerdown', this.handlePress, true);
     container.addEventListener('pointerup', this.handleRelease, true);
@@ -215,6 +239,7 @@ export class PreviewViewer {
     this.resizeObserver.disconnect();
     this.tap.dispose();
     this.drag.dispose();
+    this.holdDrag.dispose();
     window.clearTimeout(this.wheelTimer);
     this.container.removeEventListener('pointerdown', this.handlePress, true);
     this.container.removeEventListener('pointerup', this.handleRelease, true);
@@ -336,6 +361,10 @@ export class PreviewViewer {
   };
 
   private readonly handleMapDrag = (dx: number, dy: number, done: boolean): void => {
+    if (this.carry.active) {
+      if (done) this.mapDrag = false;
+      return; // a window is being moved, not scrolled
+    }
     if (!this.mapDrag || !this.map?.drag) return;
     this.map.drag(dx, dy, done);
     if (done) this.mapDrag = false;
@@ -373,6 +402,7 @@ export class PreviewViewer {
       this.raycaster.setFromCamera(this.pointer, this.camera);
       this.setHovered(this.map.pick(this.raycaster));
     }
+    this.carry.step(this.map, this.camera);
     this.map?.update({ dt, time: this.time, camera: this.camera, scale: SCALE });
     this.renderer.render(this.scene, this.camera);
   };

@@ -1,11 +1,12 @@
 // npm run site [-- <the digital CV's folder or address>]
 //
 // Takes the pictures the website view shows (src/map/site/, James, 19 Dec 2026: "show basically the
-// website version of it, so reader can click into each project"). It opens the digital CV in a hidden
-// Chrome and saves, into src/assets/site/:
-//   - the page at 900 px wide, cut into tiles, with its sticky top bar on its own;
-//   - every project's sheet at 480 px wide (the phone layout, so its text reads larger), cut into tiles,
-//     with the sheet's bar (title count and close button) on its own;
+// website version of it, so reader can click into each project"; 20 Dec: "bigger and ... on a horizontal
+// side"). It opens the digital CV in a hidden Chrome and saves, into src/assets/site/:
+//   - the page at 1280 px wide (the computer layout, for a wide window), cut into tiles, with its sticky
+//     top bar on its own;
+//   - every project's sheet at 1040 px wide (its width on a computer), cut into tiles; the sheet's own bar
+//     (a count and a close button) is left out, as each window in AR has its own close button;
 //   - each project's gallery once per screenshot, so tapping a thumbnail in AR can show that screenshot;
 //   - site.json: the sizes, and where every card, link, thumbnail and button is.
 // Everything it captures is the public website, which carries no phone number or email address.
@@ -23,10 +24,13 @@ const LIVE = 'https://kjamesjitkul-maker.github.io/';
 const OUT = fileURLToPath(new URL('../../src/assets/site/', import.meta.url));
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-/** The page: wide enough for the two-column layout, at 1.5 px per CSS px. */
-const PAGE = { width: 900, scale: 1.5, tile: 1280, quality: 80 };
-/** A project's sheet: the phone layout, at 2 px per CSS px. */
-const SHEET = { width: 480, scale: 2, tile: 1024, quality: 80 };
+/** The page: the computer layout, at 1.25 px per CSS px. */
+const PAGE = { width: 1280, scale: 1.25, tile: 1024, quality: 80 };
+/**
+ * A project's sheet: as wide as the site's dialog on a computer, in a window a little wider (so the
+ * computer layout applies), at 1.25 px per CSS px; the gallery's extra screenshots a little lighter.
+ */
+const SHEET = { width: 1040, viewport: 1100, scale: 1.25, tile: 1024, quality: 80, gallery: 74 };
 /** The page stops at the end of the contact footer; the hidden "Project details" section below it is left out. */
 const PAGE_END = '#contact';
 
@@ -241,11 +245,11 @@ const SHEET_CSS = `
     border-radius: 0 !important; box-shadow: none !important; overflow: visible !important;
   }
   dialog.sheet::backdrop { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .sheet-bar { display: none !important; }
   .sheet-body { overflow: visible !important; max-height: none !important; }
   .icon-btn:focus, .icon-btn:focus-visible, h3:focus { outline: none !important; }
   /* every thumbnail on show, in rows, so each can be tapped */
-  .sheet-body .thumbs { flex-wrap: wrap; overflow: visible; gap: 8px; }
-  .sheet-body .thumbs button { width: 80px; height: 52px; }
+  .sheet-body .thumbs { flex-wrap: wrap; overflow: visible; }
 `;
 
 async function main() {
@@ -293,7 +297,7 @@ async function main() {
         const id = a.dataset.project; if (!seen.includes(id) && document.getElementById('p-' + id)) seen.push(id); }); return seen; })()`,
     );
     const projects = {};
-    await open(page, once, base, { width: SHEET.width, scale: SHEET.scale, height: 900 });
+    await open(page, once, base, { width: SHEET.viewport, scale: SHEET.scale, height: 900 });
     await evaluate(page, addStyle(SHEET_CSS));
     for (const id of ids) {
       await evaluate(
@@ -340,15 +344,11 @@ async function main() {
         page,
         `(() => {
           document.activeElement?.blur?.();
-          const sheet = document.querySelector('dialog.sheet').getBoundingClientRect();
-          const bar = document.querySelector('.sheet-bar').getBoundingClientRect();
           const body = document.querySelector('.sheet-body').getBoundingClientRect();
           const gallery = document.querySelector('.sheet-body .gallery');
           const g = gallery?.getBoundingClientRect();
           return {
             title: document.getElementById('p-${id}').dataset.title,
-            sheetTop: sheet.top + scrollY,
-            bar: Math.round(bar.height),
             bodyTop: body.top + scrollY,
             height: Math.ceil(body.height),
             count: gallery?._count ?? 0,
@@ -357,8 +357,6 @@ async function main() {
         })()`,
       );
       const links = await evaluate(page, linksIn('.sheet-body', '.sheet-body', false));
-      const sheetBarLinks = await evaluate(page, linksIn('.sheet-bar', '.sheet-bar', false));
-      const bar = await shoot(page, `${id}-bar.jpg`, { x: 0, y: info.sheetTop, width: SHEET.width, height: info.bar }, 88);
       const sheetTiles = await tiles(page, id, info.bodyTop, SHEET.width, info.height, SHEET.tile, SHEET.quality);
       let gallery = null;
       if (info.gallery && info.count > 1) {
@@ -369,7 +367,7 @@ async function main() {
           await evaluate(page, SETTLE);
           const now = await evaluate(page, `(() => { const r = document.querySelector('.sheet-body .gallery').getBoundingClientRect(); return [r.width, r.height]; })()`);
           if (Math.abs(now[1] - gh) > 1) throw new Error(`${id}: the gallery changes height (${gh} to ${now[1]}) between screenshots`);
-          files.push(i === 0 ? null : await shoot(page, `${id}-g${i}.jpg`, { x: gx, y: info.bodyTop + gy, width: gw, height: gh }, SHEET.quality));
+          files.push(i === 0 ? null : await shoot(page, `${id}-g${i}.jpg`, { x: gx, y: info.bodyTop + gy, width: gw, height: gh }, SHEET.gallery));
         }
         await evaluate(page, `(() => { document.querySelector('.sheet-body .gallery')._show(0); return true; })()`);
         gallery = { r: info.gallery, files };
@@ -379,7 +377,7 @@ async function main() {
         width: SHEET.width,
         height: info.height,
         scale: SHEET.scale,
-        bar: { file: bar, height: info.bar, links: sheetBarLinks },
+        bar: { file: '', height: 0, links: [] }, // each window in AR has its own close button instead
         tiles: sheetTiles,
         links,
         gallery,

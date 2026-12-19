@@ -10,6 +10,8 @@ import targetUrl from '../assets/sheet/sheet.mind?url';
 import { config, debug } from '../config';
 import type { MapModule } from '../stage/map-contract';
 import { DragTurn } from '../stage/drag';
+import { HoldDrag } from '../stage/hold-drag';
+import { MapCarry } from '../stage/carry';
 import { PinchZoom } from '../stage/pinch';
 import { addDebugHelpers, addLights, mapSpaceForAnchor } from '../stage/space';
 import { TapDetector } from '../stage/tap';
@@ -94,6 +96,9 @@ export class ArSession implements ArView {
   private tap: TapDetector | null = null;
   private pinch: PinchZoom | null = null;
   private dragTurn: DragTurn | null = null;
+  /** A long press on a part of the map that the map moves itself (a website window). */
+  private holdDrag: HoldDrag | null = null;
+  private carry: MapCarry | null = null;
   private map: MapModule | null = null;
   private stream: MediaStream | null = null;
 
@@ -283,6 +288,17 @@ export class ArSession implements ArView {
     this.tap = new TapDetector(this.container, this.handleTap);
     this.pinch = new PinchZoom(this.container, this.handleZoom);
     this.dragTurn = new DragTurn(this.container, this.handleDrag, this.handleDragStart);
+    const carry = new MapCarry(this.container);
+    this.carry = carry;
+    this.holdDrag = new HoldDrag(
+      this.container,
+      {
+        onHold: (x, y) => this.shown && carry.hold(this.map, this.mindar.camera, x, y),
+        onMove: (x, y) => carry.move(x, y),
+        onDrop: () => carry.drop(this.map),
+      },
+      config.tap,
+    );
     this.mindar.renderer.setAnimationLoop(this.frame);
   }
 
@@ -297,6 +313,9 @@ export class ArSession implements ArView {
     this.pinch = null;
     this.dragTurn?.dispose();
     this.dragTurn = null;
+    this.holdDrag?.dispose();
+    this.holdDrag = null;
+    this.carry = null;
     const renderer = this.mindar.renderer;
     renderer.setAnimationLoop(null);
     // MindAR's stop() throws until its start() has finished; if it is still starting, start() calls this when it returns.
@@ -376,14 +395,14 @@ export class ArSession implements ArView {
 
   /** A drag starts: tell the map where, so it can scroll the page under the finger. */
   private readonly handleDragStart = (ndc: THREE.Vector2): void => {
-    if (!this.map?.press || !this.shown) return;
+    if (!this.map?.press || !this.shown || this.carry?.active) return;
     this.raycaster.setFromCamera(ndc, this.mindar.camera);
     this.map.press(this.raycaster);
   };
 
   /** One finger: the map turns itself (if it can), and eases back when the finger lifts. */
   private readonly handleDrag = (dx: number, dy: number, done: boolean): void => {
-    if (!this.map?.drag) return;
+    if (!this.map?.drag || this.carry?.active) return;
     if (!this.shown && !done) return; // nothing on screen to turn
     this.map.drag(dx, dy, done);
     if (!done) this.events.onDrag();
@@ -425,6 +444,7 @@ export class ArSession implements ArView {
     }
     this.updateFacing(dt);
 
+    this.carry?.step(this.map, this.mindar.camera);
     this.map?.update({ dt, time: this.time, camera: this.mindar.camera, scale: this.zoomShown });
     this.mindar.renderer.render(this.mindar.scene, this.mindar.camera);
   };

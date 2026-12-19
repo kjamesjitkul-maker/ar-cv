@@ -55,7 +55,7 @@ const SITE_VIEW = chosenConcept() === 'site';
 const ROOM_HINTS: Record<PlaceUi, string> = {
   wait: 'Move your phone slowly to scan the room',
   aim: 'Aim at a wall or open space, then hold still',
-  placed: SITE_VIEW ? 'Tap a project · drag to scroll · hold to move' : 'Tap to read · hold to move · pinch to resize',
+  placed: SITE_VIEW ? 'Tap a project · drag to scroll · hold a screen to move it' : 'Tap to read · hold to move · pinch to resize',
   drag: 'Drag to move it, let go to drop it',
   lost: 'Move your phone slowly to find the room again',
 };
@@ -63,9 +63,9 @@ const ROOM_HINTS: Record<PlaceUi, string> = {
 /** The hints over the camera view and the no-camera view. */
 const HINTS = SITE_VIEW
   ? {
-      ar: 'Tap a project · drag to scroll · pinch to zoom',
-      touch: 'Tap a project · drag to scroll · pinch to zoom',
-      mouse: 'Click a project · scroll the page · drag beside it to turn',
+      ar: 'Tap a project · drag to scroll · hold a screen to move it',
+      touch: 'Tap a project · drag to scroll · hold a screen to move it',
+      mouse: 'Click a project · scroll the page · hold a screen to move it',
       phone: 'Move your phone to look around · tap a project',
     }
   : {

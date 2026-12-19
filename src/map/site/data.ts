@@ -10,7 +10,8 @@ export type Rect = [number, number, number, number];
 
 /**
  * What a link does. "p:<project>" opens a project, "y:<px>" scrolls the page there, "url:<address>" opens
- * another site, "close" closes the project, "thumb:<n>" shows that screenshot in the project's gallery.
+ * another site, "thumb:<n>" shows that screenshot in the project's gallery, "x" closes the window it is on
+ * (the X in a project window's top strip, drawn by the map, not captured).
  */
 export interface Link {
   r: Rect;
@@ -30,6 +31,7 @@ export interface Part {
   height: number;
   /** Picture px per CSS px. */
   scale: number;
+  /** The bar pinned at the top (the page's sticky top bar); height 0 and no file for none (a project). */
   bar: { file: string; height: number; links: Link[] };
   tiles: Tile[];
   links: Link[];

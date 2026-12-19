@@ -5,11 +5,16 @@
 // Spaces: `group` is in panel units (1 wide, `aspect` tall, centred, +z its front). Its child `frame`
 // is in CSS px of the part, origin at the window's top-left corner, y down (a piece at frame (x, y)
 // sits at local (x, -y)).
+//
+// A link is in one of three zones: the browser-style strip at the top (the map's own buttons, such as a
+// project window's X), the part's pinned bar, or the page that scrolls.
 
 import * as THREE from 'three';
 import { Spring } from '../motion';
 import { loadPicture, type Link, type Part } from './data';
 import { frameGeometry, panelMaterial, uniformsOf, type PanelUniforms } from './material';
+
+export type Zone = 'chrome' | 'bar' | 'page';
 
 export interface PanelOptions {
   part: Part;
@@ -18,6 +23,8 @@ export interface PanelOptions {
   /** Height of a browser-style strip above the bar (the website panel), in CSS px; 0 for none. */
   chrome?: number;
   chromeTexture?: THREE.Texture;
+  /** Buttons drawn on that strip, as boxes in the window's CSS px (from its top-left corner). */
+  chromeLinks?: Link[];
   /** true: the content starts under the bar (the page's sticky top bar); false: below it (a project's bar). */
   barOverlaps: boolean;
   /** CSS px. */
@@ -33,6 +40,7 @@ const RUBBER = 0.35;
 const FRICTION = 4.2;
 const SCROLLBAR = { width: 5, inset: 4, min: 36, showFor: 0.9 };
 const INK = new THREE.Color(0.11, 0.1, 0.09);
+const LIGHT = new THREE.Color(1, 1, 1);
 
 interface TileMesh {
   mesh: THREE.Mesh;
@@ -58,6 +66,7 @@ export class Panel {
 
   private readonly frame = new THREE.Group();
   private readonly chrome: number;
+  private readonly chromeLinks: Link[];
   private readonly barHeight: number;
   /** Where the content's top sits in the frame at scroll 0, and the top of the part of the window it scrolls in. */
   private readonly contentTop: number;
@@ -68,7 +77,7 @@ export class Panel {
   private readonly hitMesh: THREE.Mesh;
   private readonly hitMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   private readonly shadowU: PanelUniforms;
-  private readonly barU: PanelUniforms;
+  private readonly barU: PanelUniforms | null = null;
   private readonly highlight: THREE.Mesh;
   private readonly highlightU: PanelUniforms;
   private readonly overlay: THREE.Mesh | null = null;
@@ -89,9 +98,9 @@ export class Panel {
   private scrollShownUntil = -1;
   private readonly scrollFade = new Spring(0);
   private hovered: Link | null = null;
-  private hoveredInBar = false;
+  private hoveredZone: Zone = 'page';
   private flashLink: Link | null = null;
-  private flashInBar = false;
+  private flashZone: Zone = 'page';
   private flashAt = -10;
   private readonly hoverFade = new Spring(0);
   private galleryWant = 0;
@@ -107,7 +116,8 @@ export class Panel {
     this.height = options.windowHeight;
     this.aspect = this.height / this.width;
     this.chrome = options.chrome ?? 0;
-    this.barHeight = part.bar.height;
+    this.chromeLinks = options.chromeLinks ?? [];
+    this.barHeight = part.bar.file ? part.bar.height : 0;
     this.contentTop = this.chrome + (options.barOverlaps ? 0 : this.barHeight);
     this.viewTop = options.barOverlaps ? this.chrome : this.chrome + this.barHeight;
     this.maxScroll = Math.max(0, part.height - (this.height - this.contentTop));
@@ -163,16 +173,18 @@ export class Panel {
     this.round(highlight.u, windowBox, options.radius);
     highlight.mesh.visible = false;
 
-    const bar = this.piece(LAYER.bar, W, this.barHeight, 0, this.chrome);
-    this.barU = bar.u;
-    this.round(bar.u, windowBox, options.radius);
-    bar.mesh.visible = false;
-    this.load(part.bar.file).then((texture) => {
-      if (this.released) return;
-      bar.u.uMap.value = texture;
-      bar.u.uUseMap.value = 1;
-      bar.mesh.visible = true;
-    });
+    if (this.barHeight > 0) {
+      const bar = this.piece(LAYER.bar, W, this.barHeight, 0, this.chrome);
+      this.barU = bar.u;
+      this.round(bar.u, windowBox, options.radius);
+      bar.mesh.visible = false;
+      this.load(part.bar.file).then((texture) => {
+        if (this.released) return;
+        bar.u.uMap.value = texture;
+        bar.u.uUseMap.value = 1;
+        bar.mesh.visible = true;
+      });
+    }
 
     if (this.chrome > 0 && options.chromeTexture) {
       const strip = this.piece(LAYER.chrome, W, this.chrome, 0, 0);
@@ -212,17 +224,20 @@ export class Panel {
   }
 
   /** The link at a point of the window (frame px), or null. */
-  linkAt(point: THREE.Vector2): { link: Link; inBar: boolean } | null {
+  linkAt(point: THREE.Vector2): { link: Link; zone: Zone } | null {
     const { x, y } = point;
-    if (y < this.chrome) return null;
+    if (y < this.chrome) {
+      const link = this.find(this.chromeLinks, x, y);
+      return link ? { link, zone: 'chrome' } : null;
+    }
     if (y < this.chrome + this.barHeight) {
       const by = y - this.chrome;
       const link = this.find(this.part.bar.links, x, by);
-      return link ? { link, inBar: true } : null;
+      return link ? { link, zone: 'bar' } : null;
     }
     if (y < this.viewTop) return null;
     const link = this.find(this.part.links, x, y - this.contentTop + this.scroll);
-    return link ? { link, inBar: false } : null;
+    return link ? { link, zone: 'page' } : null;
   }
 
   /** The window's height on screen, as a share of the view's height (for turning a drag into px). */
@@ -266,15 +281,15 @@ export class Panel {
   }
 
   /** Light up a link (the mouse is over it), or nothing. */
-  hover(link: Link | null, inBar = false): void {
+  hover(link: Link | null, zone: Zone = 'page'): void {
     this.hovered = link;
-    this.hoveredInBar = inBar;
+    this.hoveredZone = zone;
   }
 
   /** A short flash on a tapped link, so a tap is seen to land. */
-  flash(link: Link, inBar: boolean): void {
+  flash(link: Link, zone: Zone): void {
     this.flashLink = link;
-    this.flashInBar = inBar;
+    this.flashZone = zone;
     this.flashAt = this.time;
   }
 
@@ -332,18 +347,21 @@ export class Panel {
     const flash = Math.max(0, 1 - (time - this.flashAt) / 0.45);
     const hover = this.hoverFade.step(this.hovered ? 1 : 0, dt, 16, 1);
     const shown = flash > 0 ? this.flashLink : this.hovered;
-    const inBar = flash > 0 ? this.flashInBar : this.hoveredInBar;
-    const alpha = Math.max(0.07 * hover, 0.16 * flash);
+    const zone = flash > 0 ? this.flashZone : this.hoveredZone;
+    // Dark ink on the page, light on the dark strip at the top.
+    const alpha = zone === 'chrome' ? Math.max(0.16 * hover, 0.32 * flash) : Math.max(0.07 * hover, 0.16 * flash);
     if (shown && alpha > 0.003) {
       const [x, y, w, h] = shown.r;
-      const fy = inBar ? this.chrome + y : top + y;
+      const fy = zone === 'chrome' ? y : zone === 'bar' ? this.chrome + y : top + y;
+      this.highlightU.uColor.value.copy(zone === 'chrome' ? LIGHT : INK);
       this.highlight.visible = true;
       this.highlight.scale.set(w, h, 1);
       this.highlightU.uScale.value.set(w, h);
       this.place(this.highlight, this.highlightU, x, fy);
       this.highlightU.uShape.value.set(x, fy, x + w, fy + h);
-      this.highlightU.uShapeRadius.value = Math.min(16, h / 2);
-      this.highlightU.uClip.value.set(0, inBar ? this.chrome : this.viewTop, this.width, this.height);
+      this.highlightU.uShapeRadius.value = zone === 'chrome' ? Math.min(w, h) / 2 : Math.min(16, h / 2);
+      if (zone === 'chrome') this.highlightU.uClip.value.set(0, 0, this.width, this.chrome);
+      else this.highlightU.uClip.value.set(0, zone === 'bar' ? this.chrome : this.viewTop, this.width, this.height);
       this.highlightU.uOpacity.value = alpha * this.opacity;
     } else {
       this.highlight.visible = false;
@@ -383,7 +401,7 @@ export class Panel {
       tile.mesh.visible = false;
     }
     for (const texture of this.owned) texture.dispose();
-    this.barU.uMap.value?.dispose();
+    this.barU?.uMap.value?.dispose();
     if (this.overlay) this.overlay.visible = false;
     this.galleryWant = 0;
   }
