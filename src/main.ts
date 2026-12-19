@@ -7,6 +7,9 @@
 //   ?check     the Phase 0 diagnostics page
 //   ?fakecam   (npm run dev only) a simulated camera filming the printed sheet;
 //              ?fakecam=denied and ?fakecam=none simulate a refused or missing camera
+//   ?fakeroom  (npm run dev only) a simulated engine filming a made-up room, for the room view
+//              ("No CV? Place it in your room"); =stuck, =plain, =denied, =nomobile, =engine and
+//              =nomotion simulate what can go wrong (src/dev/fake-xr.ts)
 //   ?mincf= ?beta= ?smooth= ?face=   tracking and smoothing settings, see src/config.ts
 
 // Fonts are bundled with the app, nothing loads from a font service. Sanchez is the CV's own heading font.
@@ -25,6 +28,10 @@ async function boot(): Promise<void> {
   if (import.meta.env.DEV && params.has('fakecam')) {
     const { installFakeCamera } = await import('./dev/fake-camera');
     installFakeCamera(params.get('fakecam') ?? '');
+  }
+  if (import.meta.env.DEV && params.has('fakeroom')) {
+    const { installFakeXr } = await import('./dev/fake-xr');
+    installFakeXr(params.get('fakeroom') ?? '');
   }
   new App().start();
 }
