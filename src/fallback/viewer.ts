@@ -117,6 +117,13 @@ export class PreviewViewer {
   /** Where the camera turns round, and the radius of the sphere round it that fits on screen (in the scene's units). */
   private readonly lookAt = new THREE.Vector3().fromArray(DEFAULT_VIEW.target).multiplyScalar(SCALE);
   private fitRadius = DEFAULT_VIEW.radius * SCALE;
+  /** Or the box (width, height) round it that fits on screen, when the map gives one. */
+  private fitBox: [number, number] | null = null;
+  /**
+   * How far the view looks below that point: a box with room to spare above and below (a tall phone) keeps
+   * its top edge at the screen's top, and the room shows under it, where the paper is.
+   */
+  private readonly fitShift = new THREE.Vector3();
   private map: MapModule | null = null;
   private dragged = false;
   private hovered: string | null = null;
@@ -221,6 +228,7 @@ export class PreviewViewer {
     if (map.view) {
       this.lookAt.fromArray(map.view.target).multiplyScalar(SCALE);
       this.fitRadius = map.view.radius * SCALE;
+      this.fitBox = map.view.box ? [map.view.box[0] * SCALE, map.view.box[1] * SCALE] : null;
       this.controls.target.copy(this.lookAt);
       this.fit(true);
     }
@@ -278,14 +286,25 @@ export class PreviewViewer {
 
     const vertical = THREE.MathUtils.degToRad(this.camera.fov);
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
-    const distance = this.fitRadius / Math.sin(Math.min(vertical, horizontal) / 2);
+    const distance = this.fitBox
+      ? Math.max(this.fitBox[0] / 2 / Math.tan(horizontal / 2), this.fitBox[1] / 2 / Math.tan(vertical / 2))
+      : this.fitRadius / Math.sin(Math.min(vertical, horizontal) / 2);
     this.controls.minDistance = Math.min(this.fitRadius * NEAREST, distance);
     this.controls.maxDistance = distance * FARTHEST;
+    const polar = THREE.MathUtils.degToRad(55);
+    const spare = this.fitBox ? Math.max(0, distance * Math.tan(vertical / 2) - this.fitBox[1] / 2) : 0;
+    const shift = new THREE.Vector3(0, -Math.sin(polar), Math.cos(polar)).multiplyScalar(spare); // down the screen
     if (initial) {
-      const polar = THREE.MathUtils.degToRad(55);
-      this.base.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(this.lookAt);
+      this.fitShift.copy(shift);
+      this.controls.target.copy(this.lookAt).add(shift);
+      this.base.position.set(0, Math.cos(polar) * distance, Math.sin(polar) * distance).add(this.controls.target);
       this.controls.update();
       this.placeCamera(0);
+    } else if (!shift.equals(this.fitShift)) {
+      const moved = shift.clone().sub(this.fitShift);
+      this.fitShift.copy(shift);
+      this.controls.target.add(moved);
+      this.base.position.add(moved);
     }
   }
 

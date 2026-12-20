@@ -158,9 +158,11 @@ export interface MapModule {
   reaim?(): void;
   /**
    * Optional. Where the no-camera view looks, in map units: the point it turns round and the radius
-   * of a sphere round that point that should fit on screen. Without it, the view frames the mind maps.
+   * of a sphere round that point that should fit on screen. With `box` (its width and height, facing the
+   * view, centred on the point), that box fits on screen instead, whatever the screen's shape; the sphere
+   * then only sets how near pinching in may come. Without it, the view frames the mind maps.
    */
-  readonly view?: { target: [number, number, number]; radius: number };
+  readonly view?: { target: [number, number, number]; radius: number; box?: [number, number] };
   /** Free every geometry, material and texture. */
   dispose(): void;
 }

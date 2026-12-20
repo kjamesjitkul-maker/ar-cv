@@ -5,7 +5,8 @@
 // when I tap, the top, right, and left screen appear ... not at the same time ... It still be like 3 or 4
 // screens. Then if user tap more, it would then replace the oldest screen ... user can also long press and
 // drag the screen around ... on the top left corner of each screen, I want to have the X symbol so they
-// can close it."
+// can close it." Then: "make the default screen even bigger, maybe like 200% bigger ... so user can see way
+// more down ... don't have to scroll a lot ... but extend it."
 //
 // The reader points the phone at the CV. A light sweeps down the page, a copy of it peels off, grows and
 // turns into James's website: a big, wide floating browser window above the CV, which stays on the paper
@@ -30,11 +31,16 @@ import { Panel, type Zone } from './panel';
 
 const deg = THREE.MathUtils.degToRad;
 
-/** The website window, in the page's CSS px: a browser strip, then the page in view under its own top bar. Wide, as on a computer. */
-const SITE = { chrome: 46, view: 720, radius: 18 };
 /**
- * A project window: its width in panel units (the website is 1 wide; it has the website's shape), the gap
- * to the website, how far a side window turns in and the top one tips down, and its strip with the X (CSS px).
+ * The website window, in the page's CSS px: a browser strip, then the page in view under its own top bar.
+ * As wide as a computer's, and twice as tall as its screen (720 until 20 Dec 2026: James asked for it twice
+ * as big, showing more of the page so there is less to scroll), so it is a little taller than wide.
+ */
+const SITE = { chrome: 46, view: 1440, radius: 18 };
+/**
+ * A project window: its width in panel units (the website is 1 wide; it has the website's shape, or is
+ * shorter when its page is), the gap to the website, how far a side window turns in and the top one tips
+ * down, and its strip with the X (CSS px).
  */
 const DETAIL = { width: 0.8, gap: 0.04, turn: deg(30), tilt: deg(24), radius: 18, chrome: 64 };
 /** Where project windows go, in the order they fill (James: "the top, right, and left screen"). */
@@ -62,18 +68,30 @@ const SNAP_UP = Math.cos(deg(35));
 /**
  * Where the website comes to rest, from where the reader is when the CV is found (or placed): this share of
  * the way from the CV to the phone; this many times the view's width wide, but no taller than this share
- * of the view's height (on a phone held upright the wide window runs just past both sides: only the site's
- * empty margins, 7 % of its width on each side, fall outside); its top edge this share of the view's height
- * above the line to the CV's centre, so the CV shows underneath. Its width stays between these many sheet widths.
+ * of the view's height (on a phone held upright the window runs just past both sides: only the site's
+ * empty margins, 7 % of its width on each side, fall outside, and it fills most of the view's height); its
+ * top edge this share of the view's height above the line to the CV's centre, so the CV shows underneath
+ * (its top may hide behind the window's bottom). Its width stays between these many sheet widths.
  */
-const PLACE = { lift: 0.34, widthOfView: 1.1, heightOfView: 0.62, top: 0.43, min: 1.1, max: 5 };
+const PLACE = { lift: 0.34, widthOfView: 1.1, heightOfView: 0.8, top: 0.41, min: 1.1, max: 5 };
 /**
  * The no-camera view: the reader's side, how far out the website comes, its width and the height of its
- * bottom edge above the paper (map units), and the framing: the sphere that fits on screen has this share
- * of the website's width as its radius (so the wide window fills an upright phone, its empty margins just
- * past the sides), round a point this far below the window's centre.
+ * bottom edge above the paper (map units), and the framing (MapModule.view): the box that fits on screen
+ * is this share of the website's width wide (so the window fills an upright phone, its empty margins just
+ * past the sides), and from this far above the window's top edge down to this far below its bottom edge,
+ * where the CV shows (on a tall phone the room to spare shows there too). The sphere for pinching in has
+ * this share of the website's width as its radius.
  */
-const PREVIEW = { reader: new THREE.Vector3(0, 0.55, 0.835).normalize(), lift: 0.3, width: 1.3, above: 0.24, fit: 0.46, below: 0.12 };
+const PREVIEW = {
+  reader: new THREE.Vector3(0, 0.55, 0.835).normalize(),
+  lift: 0.3,
+  width: 1.3,
+  above: 0.24,
+  fit: 0.92,
+  top: 0.2,
+  below: 0.3,
+  radius: 0.46,
+};
 /** The hint shown while the newest project window is off screen. */
 const HINT = { width: 0.78, widthOfHeight: 0.4, down: 0.36, delay: 0.7 };
 const HINT_TEXT = {
@@ -301,7 +319,7 @@ function hintTexture(text: string): THREE.CanvasTexture {
 
 class SiteMap implements MapModule {
   readonly root = new THREE.Group();
-  readonly view?: { target: [number, number, number]; radius: number };
+  readonly view?: MapModule['view'];
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly mode: 'ar' | 'preview';
@@ -483,8 +501,14 @@ class SiteMap implements MapModule {
       this.restWidth = PREVIEW.width;
       // In the no-camera view the centre is kept in map units (the sizer is fixed): see stagePose().
       this.restCentre.copy(PREVIEW.reader).multiplyScalar(PREVIEW.lift).addScaledVector(up, PREVIEW.above + height / 2);
-      const target = this.v4.copy(this.restCentre).addScaledVector(up, -PREVIEW.below);
-      this.view = { target: [target.x, target.y, target.z], radius: PREVIEW.fit * PREVIEW.width };
+      // The box from just above the window to the CV below it, centred on the view's turning point.
+      const boxHeight = PREVIEW.top + height + PREVIEW.below;
+      const target = this.v4.copy(this.restCentre).addScaledVector(up, height / 2 + PREVIEW.top - boxHeight / 2);
+      this.view = {
+        target: [target.x, target.y, target.z],
+        radius: PREVIEW.radius * PREVIEW.width,
+        box: [PREVIEW.fit * PREVIEW.width, boxHeight],
+      };
     }
   }
 
@@ -727,6 +751,9 @@ class SiteMap implements MapModule {
       this.focused = already;
       return;
     }
+    // The website's shape, or shorter when the project's page is, so no empty paper shows under it.
+    const windowHeight = Math.min(this.aspect * project.width, DETAIL.chrome + project.height);
+    const tall = windowHeight / project.width;
     const taken = new Set(live.map((slot) => slot.place));
     const free = PLACES.find((place) => !taken.has(place));
     const home = new THREE.Vector3();
@@ -737,7 +764,7 @@ class SiteMap implements MapModule {
     const siteTurn = this.site.group.quaternion;
     if (free) {
       place = free;
-      this.placePose(place, home, homeTurn);
+      this.placePose(place, tall, home, homeTurn);
       home.applyQuaternion(siteTurn).add(sitePosition);
       homeTurn.premultiply(siteTurn);
     } else {
@@ -746,6 +773,8 @@ class SiteMap implements MapModule {
       place = oldest.place;
       home.copy(oldest.home);
       homeTurn.copy(oldest.homeTurn);
+      // Above the website a window of another height keeps the old one's bottom edge, near the website's top.
+      if (place === 'top') home.addScaledVector(this.v1.set(0, 1, 0).applyQuaternion(homeTurn), (DETAIL.width * (tall - oldest.panel.aspect)) / 2);
       delay = 0.14;
     }
     const local = this.v1.copy(home).sub(sitePosition).applyQuaternion(this.q1.copy(siteTurn).invert());
@@ -753,7 +782,7 @@ class SiteMap implements MapModule {
     const chrome = projectChrome(project.width, project.title);
     const panel = new Panel({
       part: project,
-      windowHeight: this.aspect * project.width, // the website's shape
+      windowHeight,
       chrome: DETAIL.chrome,
       chromeTexture: chrome,
       chromeLinks: [{ r: CLOSE.box, go: 'x' }],
@@ -795,10 +824,10 @@ class SiteMap implements MapModule {
     }
   }
 
-  /** A place beside the website (panel units): its edge near the website's, tipped so its far edge comes towards the reader. */
-  private placePose(place: Place, position: THREE.Vector3, turn: THREE.Quaternion): void {
+  /** A place beside the website (panel units) for a window `tall` times its width tall: its edge near the website's, tipped so its far edge comes towards the reader. */
+  private placePose(place: Place, tall: number, position: THREE.Vector3, turn: THREE.Quaternion): void {
     const w = DETAIL.width;
-    const h = DETAIL.width * this.aspect;
+    const h = DETAIL.width * tall;
     if (place === 'top') {
       position.set(0, this.aspect / 2 + DETAIL.gap + (h / 2) * Math.cos(DETAIL.tilt), (h / 2) * Math.sin(DETAIL.tilt));
       turn.setFromAxisAngle(this.axisX, DETAIL.tilt);
