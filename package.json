@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "qr": "swift tools/cv/add-qr.swift private/cv-original.pdf private/cv.pdf",
     "cv": "swift -O tools/cv/make-cv.swift private/cv.pdf",
-    "site": "node tools/site/capture.mjs"
+    "site": "node tools/site/capture.mjs",
+    "landing": "node tools/landing/shot.mjs"
   },
   "dependencies": {
     "@8thwall/engine-binary": "1.0.0",
