@@ -6,7 +6,8 @@
 // screens. Then if user tap more, it would then replace the oldest screen ... user can also long press and
 // drag the screen around ... on the top left corner of each screen, I want to have the X symbol so they
 // can close it." Then: "make the default screen even bigger, maybe like 200% bigger ... so user can see way
-// more down ... don't have to scroll a lot ... but extend it."
+// more down ... don't have to scroll a lot ... but extend it." And (21 Dec 2026): "increase the size of the
+// website that's being shown ... it's a bit too small. Make it maybe 150% or 200% bigger."
 //
 // The reader points the phone at the CV. A light sweeps down the page, a copy of it peels off, grows and
 // turns into James's website: a big, wide floating browser window above the CV, which stays on the paper
@@ -34,9 +35,11 @@ const deg = THREE.MathUtils.degToRad;
 /**
  * The website window, in the page's CSS px: a browser strip, then the page in view under its own top bar.
  * As wide as a computer's, and twice as tall as its screen (720 until 20 Dec 2026: James asked for it twice
- * as big, showing more of the page so there is less to scroll), so it is a little taller than wide.
+ * as big, showing more of the page so there is less to scroll), so it is a little taller than wide. The
+ * no-camera view on a screen wider than tall (a computer) keeps the computer's shape (`wideView`), so the
+ * window can fill the screen. `margin`: the share of the page's width that is empty on each side.
  */
-const SITE = { chrome: 46, view: 1440, radius: 18 };
+const SITE = { chrome: 46, view: 1440, wideView: 720, radius: 18, margin: 0.07 };
 /**
  * A project window: its width in panel units (the website is 1 wide; it has the website's shape, or is
  * shorter when its page is), the gap to the website, how far a side window turns in and the top one tips
@@ -67,13 +70,17 @@ const FLOOR = 0.03;
 const SNAP_UP = Math.cos(deg(35));
 /**
  * Where the website comes to rest, from where the reader is when the CV is found (or placed): this share of
- * the way from the CV to the phone; this many times the view's width wide, but no taller than this share
- * of the view's height (on a phone held upright the window runs just past both sides: only the site's
- * empty margins, 7 % of its width on each side, fall outside, and it fills most of the view's height); its
- * top edge this share of the view's height above the line to the CV's centre, so the CV shows underneath
- * (its top may hide behind the window's bottom). Its width stays between these many sheet widths.
+ * the way from the CV to the phone; `size` times as big as a window this many times the view's width wide,
+ * but no taller than this share of the view's height, kept between these many sheet widths (without
+ * `size`, on a phone held upright the window would run just past both sides: only the site's empty margins
+ * would fall outside). `size` 2 since 21 Dec 2026 (James: "a bit too small ... 150% or 200% bigger"), so the
+ * text is twice as big and the window runs well past the view: the reader moves the phone round it, as
+ * round a big screen. Its top edge is this share of the view's height above the line to the CV's centre,
+ * and when it is wider than the view, the left edge of its text this share of the view's width in from the
+ * view's left, so the reader starts at its top left, as on a page (the CV underneath shows when they look
+ * below the window).
  */
-const PLACE = { lift: 0.34, widthOfView: 1.1, heightOfView: 0.8, top: 0.41, min: 1.1, max: 5 };
+const PLACE = { lift: 0.34, widthOfView: 1.1, heightOfView: 0.8, min: 1.1, max: 5, size: 2, top: 0.41, edge: 0.04 };
 /**
  * The no-camera view: the reader's side, how far out the website comes, its width and the height of its
  * bottom edge above the paper (map units), and the framing (MapModule.view): the box that fits on screen
@@ -92,6 +99,8 @@ const PREVIEW = {
   below: 0.3,
   radius: 0.46,
 };
+/** The no-camera view on a screen wider than tall, where the window is wide: little room above and below it, so it fills the screen. */
+const PREVIEW_WIDE = { top: 0.06, below: 0.14 };
 /** The hint shown while the newest project window is off screen. */
 const HINT = { width: 0.78, widthOfHeight: 0.4, down: 0.36, delay: 0.7 };
 const HINT_TEXT = {
@@ -398,10 +407,11 @@ class SiteMap implements MapModule {
     page.anisotropy = Math.max(page.anisotropy, context.renderer.capabilities.getMaxAnisotropy());
     this.chrome = siteChrome();
 
-    // The website window.
+    // The website window: tall, or wide in the no-camera view on a screen wider than tall.
+    const wide = this.mode === 'preview' && window.innerWidth > window.innerHeight;
     this.site = new Panel({
       part: PAGE,
-      windowHeight: SITE.chrome + SITE.view,
+      windowHeight: SITE.chrome + (wide ? SITE.wideView : SITE.view),
       chrome: SITE.chrome,
       chromeTexture: this.chrome,
       barOverlaps: true,
@@ -502,8 +512,9 @@ class SiteMap implements MapModule {
       // In the no-camera view the centre is kept in map units (the sizer is fixed): see stagePose().
       this.restCentre.copy(PREVIEW.reader).multiplyScalar(PREVIEW.lift).addScaledVector(up, PREVIEW.above + height / 2);
       // The box from just above the window to the CV below it, centred on the view's turning point.
-      const boxHeight = PREVIEW.top + height + PREVIEW.below;
-      const target = this.v4.copy(this.restCentre).addScaledVector(up, height / 2 + PREVIEW.top - boxHeight / 2);
+      const room = wide ? PREVIEW_WIDE : PREVIEW;
+      const boxHeight = room.top + height + room.below;
+      const target = this.v4.copy(this.restCentre).addScaledVector(up, height / 2 + room.top - boxHeight / 2);
       this.view = {
         target: [target.x, target.y, target.z],
         radius: PREVIEW.radius * PREVIEW.width,
@@ -964,14 +975,18 @@ class SiteMap implements MapModule {
     const aspect = lens.isPerspectiveCamera ? lens.aspect : 0.5;
     const away = distance * (1 - PLACE.lift);
     const viewHeight = 2 * away * Math.tan(fov / 2);
-    let width = Math.min(PLACE.widthOfView * viewHeight * aspect, (PLACE.heightOfView * viewHeight) / this.aspect);
-    width = THREE.MathUtils.clamp(width, PLACE.min, PLACE.max);
+    const viewWidth = viewHeight * aspect;
+    let width = Math.min(PLACE.widthOfView * viewWidth, (PLACE.heightOfView * viewHeight) / this.aspect);
+    width = THREE.MathUtils.clamp(width, PLACE.min, PLACE.max) * PLACE.size;
     const height = width * this.aspect;
+    // Wider than the view: to the right, so the left edge of its text is just inside the view's left edge.
+    const across = Math.max(0, (0.5 - SITE.margin) * width - (0.5 - PLACE.edge) * viewWidth);
 
     const centre = this.v5
       .copy(facing)
       .multiplyScalar(distance * PLACE.lift)
-      .addScaledVector(up, PLACE.top * viewHeight - height / 2);
+      .addScaledVector(up, PLACE.top * viewHeight - height / 2)
+      .addScaledVector(right, across);
     const lowest = centre.y - Math.abs(right.y) * (width / 2) - Math.abs(up.y) * (height / 2);
     if (lowest < FLOOR) centre.y += FLOOR - lowest;
 
